@@ -1,0 +1,1534 @@
+#root {
+  min-height: 100vh;
+}
+
+.app {
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      circle at top right,
+      rgba(199, 169, 90, 0.07),
+      transparent 30%
+    ),
+    #121212;
+  color: #f3f3f3;
+}
+
+.app-header {
+  height: 72px;
+  padding: 0 32px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  background-color: rgba(27, 27, 27, 0.95);
+  border-bottom: 1px solid #353535;
+}
+
+.app-title {
+  margin: 0;
+
+  color: #c7a95a;
+
+  font-size: 1.4rem;
+  letter-spacing: 0.15rem;
+  text-transform: uppercase;
+}
+
+.character-name {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.app-body {
+  min-height: calc(100vh - 72px);
+
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.sidebar {
+  padding: 24px 16px;
+
+  background-color: #181818;
+  border-right: 1px solid #353535;
+}
+
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.navigation-button {
+  width: 100%;
+  min-height: 48px;
+
+  padding: 12px 16px;
+
+  border: 0;
+  border-radius: 8px;
+
+  background: transparent;
+  color: #cfcfcf;
+
+  text-align: left;
+}
+
+.navigation-button:hover {
+  background-color: #252525;
+  color: #ffffff;
+}
+
+.navigation-button.active {
+  background-color: #c7a95a;
+  color: #121212;
+  font-weight: 700;
+}
+
+.main-content {
+  width: 100%;
+  max-width: 1200px;
+
+  padding: 32px;
+
+  margin: 0 auto;
+}
+
+.character-header {
+  margin-bottom: 40px;
+
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.eyebrow {
+  display: block;
+
+  margin-bottom: 6px;
+
+  color: #c7a95a;
+
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12rem;
+  text-transform: uppercase;
+}
+
+.character-header h2 {
+  margin: 0 0 8px;
+
+  color: #ffffff;
+
+  font-size: 2.25rem;
+}
+
+.character-description {
+  margin: 0;
+  color: #a9a9a9;
+}
+
+.character-summary {
+  display: flex;
+  gap: 24px;
+}
+
+.character-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  text-align: right;
+}
+
+.character-summary span {
+  color: #8f8f8f;
+  font-size: 0.75rem;
+}
+
+.character-summary strong {
+  color: #ffffff;
+}
+
+.dashboard-section {
+  margin-bottom: 36px;
+}
+
+.section-heading {
+  margin-bottom: 14px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-heading h2 {
+  margin: 0;
+
+  color: #c7a95a;
+
+  font-size: 1.1rem;
+  letter-spacing: 0.04rem;
+}
+
+.resource-grid,
+.weapons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.resource-card,
+.dashboard-card {
+  padding: 20px;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 14px;
+}
+
+.resource-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.resource-card-header h3 {
+  margin: 0;
+  color: #d4d4d4;
+  font-size: 1rem;
+}
+
+.resource-icon {
+  color: #c7a95a;
+  font-size: 1.25rem;
+}
+
+.resource-value {
+  margin: 18px 0;
+
+  color: #909090;
+
+  font-size: 1.5rem;
+}
+
+.resource-value strong {
+  color: #ffffff;
+  font-size: 2.2rem;
+}
+
+.resource-bar {
+  height: 8px;
+
+  overflow: hidden;
+
+  background-color: #313131;
+  border-radius: 999px;
+}
+
+.resource-bar-fill {
+  height: 100%;
+
+  background:
+    linear-gradient(
+      90deg,
+      #9a803d,
+      #d7bb6a
+    );
+
+  border-radius: inherit;
+
+  transition: width 180ms ease;
+}
+
+.combat-card {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.dashboard-stat {
+  min-width: 0;
+
+  padding: 8px 20px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  border-right: 1px solid #353535;
+}
+
+.dashboard-stat:first-child {
+  padding-left: 0;
+}
+
+.dashboard-stat:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+.dashboard-stat span {
+  color: #929292;
+  font-size: 0.8rem;
+}
+
+.dashboard-stat strong {
+  color: #ffffff;
+  font-size: 1.6rem;
+}
+
+.weapon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.weapon-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.weapon-slot {
+  color: #909090;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.weapon-header h3 {
+  margin: 4px 0 0;
+  color: #ffffff;
+}
+
+.weapon-impact {
+  min-width: 46px;
+
+  padding: 8px;
+
+  color: #121212;
+  background-color: #c7a95a;
+
+  border-radius: 8px;
+
+  font-weight: 800;
+  text-align: center;
+}
+
+.weapon-data {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.weapon-data span {
+  color: #909090;
+}
+
+.weapon-data strong {
+  color: #ffffff;
+  font-size: 1.4rem;
+}
+
+/* Tablet */
+
+@media (max-width: 1024px) {
+  .app-body {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .main-content {
+    padding: 24px;
+  }
+
+  .combat-card {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-stat:nth-child(2) {
+    border-right: 0;
+  }
+
+  .dashboard-stat:nth-child(n + 3) {
+    margin-top: 16px;
+  }
+}
+
+/* Smartphone */
+
+@media (max-width: 767px) {
+  .app-header {
+    height: 60px;
+    padding: 0 16px;
+  }
+
+  .app-title {
+    font-size: 1rem;
+  }
+
+  .character-name {
+    font-size: 0.9rem;
+  }
+
+  .app-body {
+    min-height: calc(100vh - 60px);
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+
+    z-index: 10;
+
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    padding: 8px;
+
+    background-color: rgba(24, 24, 24, 0.98);
+
+    border-top: 1px solid #353535;
+    border-right: 0;
+  }
+
+  .navigation {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+
+  .navigation-button {
+    min-height: 48px;
+
+    padding: 8px 4px;
+
+    text-align: center;
+    font-size: 0.8rem;
+  }
+
+  .main-content {
+    padding: 20px 16px 88px;
+  }
+
+  .character-header {
+    margin-bottom: 32px;
+
+    display: block;
+  }
+
+  .character-header h2 {
+    font-size: 1.8rem;
+  }
+
+  .character-summary {
+    margin-top: 18px;
+
+    justify-content: space-between;
+  }
+
+  .character-summary div {
+    text-align: left;
+  }
+
+  .resource-grid,
+  .weapons-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .combat-card {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-stat {
+    padding: 12px;
+  }
+
+  .dashboard-stat:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .dashboard-stat:nth-child(even) {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .dashboard-stat:nth-child(n + 3) {
+    margin-top: 12px;
+    padding-top: 20px;
+
+    border-top: 1px solid #353535;
+  }
+}
+/* Character sheet */
+
+.attributes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.attribute-card {
+  overflow: hidden;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 14px;
+}
+
+.attribute-header {
+  padding: 16px 18px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  background-color: #242424;
+
+  border-bottom: 1px solid #353535;
+}
+
+.attribute-header h3 {
+  margin: 0;
+
+  color: #c7a95a;
+
+  font-size: 0.9rem;
+  letter-spacing: 0.05rem;
+  text-transform: uppercase;
+}
+
+.attribute-value {
+  min-width: 38px;
+  height: 38px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: #121212;
+  background-color: #c7a95a;
+
+  border-radius: 50%;
+
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.skills-list {
+  padding: 8px 18px 12px;
+}
+
+.skill-row {
+  min-height: 42px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  border-bottom: 1px solid #303030;
+}
+
+.skill-row:last-child {
+  border-bottom: 0;
+}
+
+.skill-row span {
+  color: #b8b8b8;
+}
+
+.skill-row strong {
+  color: #ffffff;
+}
+
+.traits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.trait-card,
+.biography-card {
+  padding: 20px;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 14px;
+}
+
+.trait-card h3 {
+  margin: 0 0 12px;
+
+  color: #c7a95a;
+}
+
+.trait-card p,
+.biography-card p {
+  margin: 0;
+
+  color: #b8b8b8;
+
+  line-height: 1.6;
+}
+
+.navigation-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+@media (max-width: 1024px) {
+  .attributes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .traits-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .attributes-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .traits-grid {
+    grid-template-columns: 1fr;
+  }
+}/* Resource controls */
+
+.resource-controls {
+  margin-top: 18px;
+
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.resource-controls button {
+  min-height: 44px;
+
+  padding: 8px;
+
+  color: #f3f3f3;
+  background-color: #292929;
+
+  border: 1px solid #414141;
+  border-radius: 8px;
+
+  font-weight: 700;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 80ms ease;
+}
+
+.resource-controls button:hover {
+  background-color: #353535;
+  border-color: #c7a95a;
+}
+
+.resource-controls button:active {
+  transform: scale(0.96);
+
+  color: #121212;
+  background-color: #c7a95a;
+}
+
+@media (max-width: 767px) {
+  .resource-controls button {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+}
+/* Abilities */
+
+.abilities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ability-card {
+  overflow: hidden;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 12px;
+}
+
+.ability-card[open] {
+  border-color: #665a37;
+}
+
+.ability-summary {
+  min-height: 64px;
+
+  padding: 14px 18px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  cursor: pointer;
+
+  list-style: none;
+}
+
+.ability-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ability-summary h3 {
+  margin: 0;
+
+  color: #ffffff;
+
+  font-size: 1rem;
+}
+
+.ability-source {
+  display: block;
+
+  margin-top: 4px;
+
+  color: #8f8f8f;
+
+  font-size: 0.75rem;
+}
+
+.ability-expand {
+  width: 32px;
+  height: 32px;
+
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: #121212;
+  background-color: #c7a95a;
+
+  border-radius: 50%;
+
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.ability-card[open] .ability-expand {
+  transform: rotate(45deg);
+}
+
+.ability-content {
+  padding: 0 18px 18px;
+
+  border-top: 1px solid #303030;
+}
+
+.ability-metadata {
+  padding-top: 14px;
+
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.ability-metadata span {
+  color: #8f8f8f;
+  font-size: 0.8rem;
+}
+
+.ability-metadata strong {
+  color: #ffffff;
+
+  text-align: right;
+
+  font-size: 0.85rem;
+}
+
+.ability-description {
+  margin: 16px 0 0;
+
+  color: #b8b8b8;
+
+  line-height: 1.6;
+}
+
+@media (max-width: 767px) {
+  .ability-summary {
+    min-height: 60px;
+  }
+
+  .ability-metadata {
+    display: block;
+  }
+
+  .ability-metadata strong {
+    display: block;
+
+    margin-top: 4px;
+
+    text-align: left;
+  }
+}
+/* Equipment and inventory */
+
+.equipment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.equipment-card {
+  padding: 20px;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 14px;
+}
+
+.equipment-card h3 {
+  margin: 0 0 16px;
+  color: #c7a95a;
+}
+
+.equipment-card strong {
+  color: #ffffff;
+}
+
+.equipment-card p {
+  color: #b8b8b8;
+}
+
+.durability-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.equipment-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+
+  margin-top: 16px;
+}
+
+.equipment-controls button,
+.inventory-action-group button {
+  min-height: 44px;
+
+  padding: 8px;
+
+  color: #ffffff;
+  background-color: #292929;
+
+  border: 1px solid #414141;
+  border-radius: 8px;
+
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.equipment-controls button:hover,
+.inventory-action-group button:hover {
+  border-color: #c7a95a;
+}
+
+.inventory-category {
+  margin-bottom: 28px;
+}
+
+.inventory-category h3 {
+  color: #c7a95a;
+  margin-bottom: 12px;
+}
+
+.inventory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inventory-item {
+  padding: 16px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  background-color: #1d1d1d;
+
+  border: 1px solid #353535;
+  border-radius: 12px;
+}
+
+.inventory-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inventory-item-info strong {
+  color: #ffffff;
+}
+
+.inventory-item-info span {
+  color: #a9a9a9;
+  font-size: 0.85rem;
+}
+
+.inventory-actions {
+  display: flex;
+  gap: 20px;
+}
+
+.inventory-action-group {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  gap: 6px;
+}
+
+.inventory-action-group span {
+  grid-column: 1 / -1;
+
+  color: #909090;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.inventory-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.inventory-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  color: #c7a95a;
+  font-weight: 600;
+}
+
+.inventory-form input,
+.inventory-form select {
+  width: 100%;
+  min-height: 44px;
+
+  padding: 10px 12px;
+
+  color: #ffffff;
+  background-color: #292929;
+
+  border: 1px solid #414141;
+  border-radius: 8px;
+}
+
+.add-item-button {
+  min-height: 48px;
+
+  padding: 12px 18px;
+
+  color: #121212;
+  background-color: #c7a95a;
+
+  border: 0;
+  border-radius: 8px;
+
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.add-item-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1024px) {
+  .equipment-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 767px) {
+  .equipment-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inventory-actions {
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .inventory-action-group {
+    flex: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-action-group button {
+    min-height: 48px;
+  }
+}
+/* Masteries catalog */
+
+.masteries-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mastery-card {
+  background-color: #1d1d1d;
+  border: 1px solid #383838;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.mastery-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  width: 100%;
+  min-height: 70px;
+  padding: 18px 20px;
+
+  background: transparent;
+  border: none;
+
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+
+  text-align: left;
+  cursor: pointer;
+}
+
+.mastery-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+
+  flex-shrink: 0;
+
+  background-color: #c7a95a;
+  color: #121212;
+
+  border-radius: 50%;
+
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.mastery-details {
+  padding: 20px;
+
+  border-top: 1px solid #383838;
+
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mastery-field h4 {
+  margin: 0 0 8px;
+
+  color: #c7a95a;
+  font-size: 0.9rem;
+}
+
+.mastery-field p {
+  margin: 0;
+
+  color: #dddddd;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.mastery-toggle:hover {
+  background-color: #252525;
+}
+
+@media (max-width: 767px) {
+  .mastery-toggle {
+    min-height: 64px;
+    padding: 14px;
+  }
+
+  .mastery-details {
+    padding: 16px;
+  }
+}
+/* ===================================
+   TALENTOS - UROBOROS
+=================================== */
+
+.talents-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.talent-card {
+  background-color: #1d1d1d;
+  border: 1px solid #383838;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.talent-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  width: 100%;
+  min-height: 70px;
+  padding: 18px 20px;
+
+  background: transparent;
+  border: none;
+
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+
+  text-align: left;
+  cursor: pointer;
+}
+
+.talent-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+
+  flex-shrink: 0;
+
+  background-color: #c7a95a;
+  color: #121212;
+
+  border-radius: 50%;
+
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.talent-details {
+  padding: 20px;
+
+  border-top: 1px solid #383838;
+
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.talent-field h4 {
+  margin: 0 0 8px;
+
+  color: #c7a95a;
+  font-size: 0.9rem;
+}
+
+.talent-field p {
+  margin: 0;
+
+  color: #dddddd;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.talent-toggle:hover {
+  background-color: #252525;
+}
+
+@media (max-width: 767px) {
+
+  .talent-toggle {
+    min-height: 64px;
+    padding: 14px;
+  }
+
+  .talent-details {
+    padding: 16px;
+  }
+
+}
+/* ==========================================
+   UROBOROS - TARJETAS DE SALMOS
+========================================== */
+
+.psalms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Tarjeta principal */
+
+.psalm-card {
+  background-color: #1d1d1d;
+  border: 1px solid #383838;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* Encabezado desplegable */
+
+.psalm-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  min-height: 90px;
+  padding: 18px 20px;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+.psalm-summary::-webkit-details-marker {
+  display: none;
+}
+
+.psalm-summary::marker {
+  content: "";
+}
+
+.psalm-summary:hover {
+  background-color: #252525;
+}
+
+/* Nombre de la deidad */
+
+.psalm-deity {
+  display: block;
+  margin-bottom: 6px;
+
+  color: #c7a95a;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* Nombre del salmo */
+
+.psalm-summary h3 {
+  margin: 0 0 8px;
+
+  color: #ffffff;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+/* Información adicional */
+
+.psalm-info {
+  display: block;
+
+  color: #aaaaaa;
+  font-size: 0.9rem;
+}
+
+/* Botón de expansión */
+
+.psalm-summary .ability-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+
+  background-color: #c7a95a;
+  color: #121212;
+
+  border-radius: 50%;
+
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+/* Cambiar + por - al desplegar */
+
+.psalm-card[open] > .psalm-summary .ability-expand {
+  font-size: 0;
+}
+
+.psalm-card[open] > .psalm-summary .ability-expand::after {
+  content: "−";
+  font-size: 1.4rem;
+}
+
+/* Contenido del salmo */
+
+.psalm-content {
+  padding: 20px;
+  border-top: 1px solid #383838;
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.psalm-description,
+.psalm-requirements {
+  margin: 0;
+
+  color: #dddddd;
+  line-height: 1.6;
+}
+
+/* Lista de milagros */
+
+.psalm-miracles {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Adaptación a móviles */
+
+@media (max-width: 767px) {
+
+  .psalm-summary {
+    min-height: 80px;
+    padding: 14px;
+  }
+
+  .psalm-content {
+    padding: 16px;
+  }
+
+  .psalm-summary h3 {
+    font-size: 1rem;
+  }
+
+}
+/* ==========================================
+   UROBOROS - TARJETAS DE MILAGROS
+   Corrección visual Paso 11.4
+========================================== */
+
+/* Tarjeta individual */
+
+.psalm-miracles .miracle-card {
+  background-color: #252525;
+  border: 1px solid #444444;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0;
+}
+
+/* Encabezado */
+
+.psalm-miracles .miracle-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding: 16px 20px;
+  min-height: 76px;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+/* Eliminar triángulos del navegador */
+
+.psalm-miracles .miracle-summary::-webkit-details-marker {
+  display: none;
+}
+
+.psalm-miracles .miracle-summary::marker {
+  content: "";
+}
+
+/* Nombre */
+
+.psalm-miracles .miracle-summary h4 {
+  margin: 0 0 6px;
+
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* Tipo de acción */
+
+.psalm-miracles .miracle-type {
+  display: block;
+
+  color: #aaaaaa;
+  font-size: 0.85rem;
+}
+
+/* Botón de expansión */
+
+.psalm-miracles .miracle-summary .ability-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+
+  background-color: #c7a95a;
+  color: #121212;
+
+  border-radius: 50%;
+
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+/* Cambiar + por - al abrir */
+
+.psalm-miracles .miracle-card[open]
+  > .miracle-summary .ability-expand {
+  font-size: 0;
+}
+
+.psalm-miracles .miracle-card[open]
+  > .miracle-summary .ability-expand::after {
+  content: "−";
+  font-size: 1.3rem;
+}
+
+/* Efecto al pasar el cursor */
+
+.psalm-miracles .miracle-summary:hover {
+  background-color: #303030;
+}
+
+/* Contenido desplegado */
+
+.psalm-miracles .miracle-content {
+  padding: 20px;
+
+  border-top: 1px solid #444444;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Campos informativos */
+
+.psalm-miracles .miracle-metadata {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding-bottom: 10px;
+  border-bottom: 1px solid #383838;
+}
+
+/* Etiquetas */
+
+.psalm-miracles .miracle-metadata span {
+  color: #aaaaaa;
+  font-size: 0.9rem;
+}
+
+/* Valores */
+
+.psalm-miracles .miracle-metadata strong {
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 600;
+
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Sección de efectos */
+
+.psalm-miracles .miracle-effect {
+  margin-top: 8px;
+  padding: 16px;
+
+  background-color: #1d1d1d;
+  border: 1px solid #383838;
+  border-radius: 8px;
+}
+
+/* Título del efecto */
+
+.psalm-miracles .miracle-effect h5 {
+  margin: 0 0 12px;
+
+  color: #c7a95a;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+/* Descripción */
+
+.psalm-miracles .miracle-effect p {
+  margin: 0;
+
+  color: #dddddd;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+/* Adaptación a móviles */
+
+@media (max-width: 767px) {
+
+  .psalm-miracles .miracle-summary {
+    padding: 14px;
+    min-height: 70px;
+  }
+
+  .psalm-miracles .miracle-content {
+    padding: 14px;
+  }
+
+  .psalm-miracles .miracle-metadata {
+    gap: 12px;
+  }
+
+  .psalm-miracles .miracle-effect {
+    padding: 14px;
+  }
+
+}
