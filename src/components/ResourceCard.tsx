@@ -3,7 +3,7 @@ interface ResourceCardProps {
   current: number
   maximum: number
   icon: string
-  onChange: (value: number) => void
+  onChange: (update: (current: number) => number) => void
 }
 
 function ResourceCard({
@@ -22,12 +22,7 @@ function ResourceCard({
       : 0
 
   function changeResource(amount: number) {
-    const newValue = Math.min(
-      maximum,
-      Math.max(0, current + amount),
-    )
-
-    onChange(newValue)
+    onChange(value => value + amount)
   }
 
   return (
