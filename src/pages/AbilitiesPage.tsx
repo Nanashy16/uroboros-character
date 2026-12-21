@@ -2,25 +2,17 @@ import MasteriesSection from '../components/MasteriesSection'
 import TalentsSection from '../components/TalentsSection'
 import PsalmCard from '../components/PsalmCard'
 
-import { wololo } from '../fixtures/wololo'
-import { wololoPsalms } from '../fixtures/wololo-psalms'
+import type { Character } from '../domain/uroboros/character'
+import { psalmsCatalog } from '../domain/uroboros/catalog/miracles'
 
-// Talentos adquiridos por Wololo
-
-const acquiredTalentIds = [
-  'latido-de-emocion',
-  'ritmo-del-combate',
-  'devocion-a-deidad',
-]
-
-// Maestrías adquiridas por Wololo
-
-const acquiredMasteryIds = [
-  'midiendo-distancias',
-  'paso-del-espadachin',
-]
-
-function AbilitiesPage() {
+function AbilitiesPage({ character }: { character: Character }) {
+  const acquiredTalentIds = character.talents.map(({ id }) =>
+    id === 'devocion-deidad' ? 'devocion-a-deidad' : id,
+  )
+  const acquiredMasteryIds = character.masteries.map(({ id }) => id)
+  const psalms = psalmsCatalog.filter((psalm) =>
+    character.miracles.some(({ id }) => id === psalm.id),
+  )
 
   return (
     <>
@@ -41,7 +33,7 @@ function AbilitiesPage() {
 
           <p className="character-description">
             Capacidades adquiridas por{' '}
-            {wololo.identity.name}
+            {character.identity.name}
           </p>
 
         </div>
@@ -71,7 +63,7 @@ function AbilitiesPage() {
 
         <div className="psalms-list">
 
-          {wololoPsalms.map((psalm) => (
+          {psalms.map((psalm) => (
 
             <PsalmCard
               key={psalm.id}

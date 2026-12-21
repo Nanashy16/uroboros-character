@@ -1,8 +1,8 @@
 import AttributeCard from '../components/AttributeCard'
 
-import { wololo } from '../fixtures/wololo'
+import type { Character } from '../domain/uroboros/character'
 
-function CharacterPage() {
+function CharacterPage({ character }: { character: Character }) {
   return (
     <>
       <section className="character-header">
@@ -11,13 +11,13 @@ function CharacterPage() {
             Ficha de personaje
           </span>
 
-          <h2>{wololo.identity.name}</h2>
+          <h2>{character.identity.name}</h2>
 
           <p className="character-description">
-            {wololo.identity.race} ·{' '}
-            {wololo.identity.ethics} ·{' '}
-            {wololo.identity.mentality} ·{' '}
-            {wololo.identity.style}
+            {character.identity.race} ·{' '}
+            {character.identity.ethics} ·{' '}
+            {character.identity.mentality} ·{' '}
+            {character.identity.style}
           </p>
         </div>
 
@@ -26,7 +26,7 @@ function CharacterPage() {
             <span>XP total</span>
 
             <strong>
-              {wololo.progression.totalXp}
+              {character.progression.totalXp}
             </strong>
           </div>
 
@@ -34,7 +34,7 @@ function CharacterPage() {
             <span>XP disponible</span>
 
             <strong>
-              {wololo.progression.availableXp}
+              {character.progression.availableXp}
             </strong>
           </div>
         </div>
@@ -48,32 +48,32 @@ function CharacterPage() {
         <div className="attributes-grid">
           <AttributeCard
             name="Fuerza"
-            attribute={wololo.attributes.strength}
+            attribute={character.attributes.strength}
           />
 
           <AttributeCard
             name="Destreza"
-            attribute={wololo.attributes.dexterity}
+            attribute={character.attributes.dexterity}
           />
 
           <AttributeCard
             name="Vitalidad"
-            attribute={wololo.attributes.vitality}
+            attribute={character.attributes.vitality}
           />
 
           <AttributeCard
             name="Inteligencia"
-            attribute={wololo.attributes.intelligence}
+            attribute={character.attributes.intelligence}
           />
 
           <AttributeCard
             name="Sabiduría"
-            attribute={wololo.attributes.wisdom}
+            attribute={character.attributes.wisdom}
           />
 
           <AttributeCard
             name="Energía"
-            attribute={wololo.attributes.energy}
+            attribute={character.attributes.energy}
           />
         </div>
       </section>
@@ -84,7 +84,7 @@ function CharacterPage() {
         </div>
 
         <div className="traits-grid">
-          {wololo.racialTraits.map((trait) => (
+          {character.racialTraits.map((trait) => (
             <article
               className="trait-card"
               key={trait.id}
@@ -97,7 +97,7 @@ function CharacterPage() {
         </div>
       </section>
 
-      {wololo.identity.biography && (
+      {character.identity.biography && (
         <section className="dashboard-section">
           <div className="section-heading">
             <h2>Biografía</h2>
@@ -105,7 +105,7 @@ function CharacterPage() {
 
           <article className="biography-card">
             <p>
-              {wololo.identity.biography}
+              {character.identity.biography}
             </p>
           </article>
         </section>

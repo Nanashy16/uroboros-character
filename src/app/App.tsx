@@ -7,6 +7,8 @@ import CharacterPage from '../pages/CharacterPage'
 import AbilitiesPage from '../pages/AbilitiesPage'
 import EquipmentPage from '../pages/EquipmentPage'
 
+import { createCharacter } from '../domain/uroboros/character'
+import { wololoRuleModifiers } from '../fixtures/wololo-modifiers'
 import { wololo } from '../fixtures/wololo'
 
 import type {
@@ -21,23 +23,25 @@ type AppPage =
   | 'abilities'
 
 function App() {
+  const [character] = useState(() => createCharacter(wololo))
+
   const [currentPage, setCurrentPage] =
     useState<AppPage>('play')
 
   const [currentHealth, setCurrentHealth] =
-    useState(wololo.resources.health.current)
+    useState(character.resources.health.current)
 
   const [currentMana, setCurrentMana] =
-    useState(wololo.resources.mana.current)
+    useState(character.resources.mana.current)
 
   const [inventory, setInventory] =
     useState<InventoryItem[]>(() =>
-      wololo.inventory.map((item) => ({ ...item })),
+      character.inventory.map((item) => ({ ...item })),
     )
 
   const [armor, setArmor] =
     useState<Armor[]>(() =>
-      wololo.equipment.armor.map((piece) => ({
+      character.equipment.armor.map((piece) => ({
         ...piece,
       })),
     )
@@ -50,7 +54,7 @@ function App() {
         </h1>
 
         <p className="character-name">
-          {wololo.identity.name}
+          {character.identity.name}
         </p>
       </header>
 
@@ -119,6 +123,8 @@ function App() {
         <main className="main-content">
           {currentPage === 'play' && (
             <PlayPage
+              character={character}
+              modifiers={wololoRuleModifiers}
               currentHealth={currentHealth}
               currentMana={currentMana}
               onHealthChange={setCurrentHealth}
@@ -127,11 +133,12 @@ function App() {
           )}
 
           {currentPage === 'character' && (
-            <CharacterPage />
+            <CharacterPage character={character} />
           )}
 
           {currentPage === 'equipment' && (
             <EquipmentPage
+              character={character}
               inventory={inventory}
               onInventoryChange={setInventory}
               armor={armor}
@@ -140,7 +147,7 @@ function App() {
           )}
 
           {currentPage === 'abilities' && (
-            <AbilitiesPage />
+            <AbilitiesPage character={character} />
           )}
         </main>
       </div>
