@@ -6,23 +6,18 @@ import WeaponCard from '../components/WeaponCard'
 
 import type { Character } from '../domain/uroboros/character'
 
-import { calculateCharacterStats, type CharacterRuleModifiers } from '../domain/uroboros/rules/character-stats'
+import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats'
 
 interface PlayPageProps {
   character: Character
-  modifiers: CharacterRuleModifiers
   dispatch: Dispatch<CharacterAction>
 }
 
 function PlayPage({
   character,
   dispatch,
-  modifiers,
 }: PlayPageProps) {
-  const stats = calculateCharacterStats(
-    character,
-    modifiers,
-  )
+  const stats = calculateCharacterStats(character)
 
   return (
     <>
@@ -79,11 +74,6 @@ function PlayPage({
             onChange={value => dispatch({
               type: 'SET_HEALTH',
               value,
-              modifiers: {
-                bonus: modifiers.maxHealthBonus,
-                reduction: modifiers.maxHealthReduction,
-                multiplier: modifiers.maxHealthMultiplier,
-              },
             })}
           />
 
@@ -95,11 +85,6 @@ function PlayPage({
             onChange={value => dispatch({
               type: 'SET_MANA',
               value,
-              modifiers: {
-                bonus: modifiers.maxManaBonus,
-                reduction: modifiers.maxManaReduction,
-                multiplier: modifiers.maxManaMultiplier,
-              },
             })}
           />
         </div>

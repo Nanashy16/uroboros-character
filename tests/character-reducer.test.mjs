@@ -24,13 +24,19 @@ for (const source of [wololo, testCharacter]) {
     ]) {
       const initial = createCharacter(source)
       const modifiers = { bonus: 3, multiplier: 2 }
-      const full = reduce(initial, { type, value: 9999, modifiers })
+      const modified = {
+        ...initial,
+        ruleModifiers: key === 'health'
+          ? { maxHealthBonus: 3, maxHealthMultiplier: 2 }
+          : { maxManaBonus: 3, maxManaMultiplier: 2 },
+      }
+      const full = reduce(modified, { type, value: 9999 })
       assert.equal(full.resources[key].current, max(initial, modifiers))
       const empty = reduce(full, { type, value: -1 })
       assert.equal(empty.resources[key].current, 0)
       const step = { type, value: current => current + 1 }
       const next = [step, step].reduce(reduce, empty)
-      const expected = createCharacter(source)
+      const expected = createCharacter(modified)
       expected.resources[key].current = 2
       assert.deepEqual(next, expected)
       assert.deepEqual(initial, source)

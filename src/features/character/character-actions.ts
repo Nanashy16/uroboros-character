@@ -1,11 +1,8 @@
-import type { HealthModifiers } from '../../domain/uroboros/rules/health'
-import type { ManaModifiers } from '../../domain/uroboros/rules/mana'
-
 type ResourceUpdate = number | ((current: number) => number)
 
 export type CharacterAction =
-  | { type: 'SET_HEALTH'; value: ResourceUpdate; modifiers?: HealthModifiers }
-  | { type: 'SET_MANA'; value: ResourceUpdate; modifiers?: ManaModifiers }
+  | { type: 'SET_HEALTH'; value: ResourceUpdate }
+  | { type: 'SET_MANA'; value: ResourceUpdate }
   | {
       type: 'ADD_INVENTORY_ITEM'
       id: string

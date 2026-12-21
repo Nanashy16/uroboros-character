@@ -2,38 +2,19 @@ import type { Character } from '../character'
 import {
   calculateBaseMaxHealth,
   calculateMaxHealth,
-} from './health'
+} from './health.ts'
 import {
   calculateBaseMaxMana,
   calculateMaxMana,
-} from './mana'
+} from './mana.ts'
 import {
   calculateBaseInitiative,
   calculateInitiative,
-} from './initiative'
+} from './initiative.ts'
 import {
   calculateBaseDodge,
   calculateDodge,
-} from './dodge'
-
-export interface CharacterRuleModifiers {
-  penalty?: number
-
-  maxHealthBonus?: number
-  maxHealthReduction?: number
-  maxHealthMultiplier?: number
-
-  maxManaBonus?: number
-  maxManaReduction?: number
-  maxManaMultiplier?: number
-
-  initiativeBonus?: number
-  initiativeReduction?: number
-
-  dodgeEquipmentBonus?: number
-  dodgeTemporaryBonus?: number
-  dodgeReduction?: number
-}
+} from './dodge.ts'
 
 export interface CalculatedCharacterStats {
   baseMaxHealth: number
@@ -53,7 +34,6 @@ export interface CalculatedCharacterStats {
 
 export function calculateCharacterStats(
   character: Character,
-  modifiers: CharacterRuleModifiers = {},
 ): CalculatedCharacterStats {
   const {
     penalty = 0,
@@ -72,7 +52,7 @@ export function calculateCharacterStats(
     dodgeEquipmentBonus = 0,
     dodgeTemporaryBonus = 0,
     dodgeReduction = 0,
-  } = modifiers
+  } = character.ruleModifiers ?? {}
 
   const baseMaxHealth =
     calculateBaseMaxHealth(character)

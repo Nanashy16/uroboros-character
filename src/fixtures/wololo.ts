@@ -1,7 +1,10 @@
 import type { Character } from '../domain/uroboros/character'
 
+import { wololoRuleModifiers } from './wololo-modifiers.ts'
+
 export const wololo: Character = {
   id: 'wololo',
+  ruleModifiers: wololoRuleModifiers,
 
   identity: {
     name: 'Wololo',
