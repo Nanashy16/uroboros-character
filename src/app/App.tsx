@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useReducer, useState } from 'react'
 
 import '../styles/App.css'
 
@@ -11,10 +11,7 @@ import { createCharacter } from '../domain/uroboros/character'
 import { wololoRuleModifiers } from '../fixtures/wololo-modifiers'
 import { wololo } from '../fixtures/wololo'
 
-import type {
-  InventoryItem,
-  Armor,
-} from '../domain/uroboros/equipment'
+import { characterReducer } from '../features/character/character-reducer'
 
 type AppPage =
   | 'play'
@@ -23,28 +20,10 @@ type AppPage =
   | 'abilities'
 
 function App() {
-  const [character] = useState(() => createCharacter(wololo))
+  const [character, dispatch] = useReducer(characterReducer, wololo, createCharacter)
 
   const [currentPage, setCurrentPage] =
     useState<AppPage>('play')
-
-  const [currentHealth, setCurrentHealth] =
-    useState(character.resources.health.current)
-
-  const [currentMana, setCurrentMana] =
-    useState(character.resources.mana.current)
-
-  const [inventory, setInventory] =
-    useState<InventoryItem[]>(() =>
-      character.inventory.map((item) => ({ ...item })),
-    )
-
-  const [armor, setArmor] =
-    useState<Armor[]>(() =>
-      character.equipment.armor.map((piece) => ({
-        ...piece,
-      })),
-    )
 
   return (
     <div className="app">
@@ -125,10 +104,7 @@ function App() {
             <PlayPage
               character={character}
               modifiers={wololoRuleModifiers}
-              currentHealth={currentHealth}
-              currentMana={currentMana}
-              onHealthChange={setCurrentHealth}
-              onManaChange={setCurrentMana}
+              dispatch={dispatch}
             />
           )}
 
@@ -139,10 +115,7 @@ function App() {
           {currentPage === 'equipment' && (
             <EquipmentPage
               character={character}
-              inventory={inventory}
-              onInventoryChange={setInventory}
-              armor={armor}
-              onArmorChange={setArmor}
+              dispatch={dispatch}
             />
           )}
 

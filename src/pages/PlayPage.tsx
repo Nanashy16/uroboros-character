@@ -1,3 +1,5 @@
+import type { Dispatch } from 'react'
+import type { CharacterAction } from '../features/character/character-actions'
 import ResourceCard from '../components/ResourceCard'
 import CombatCard from '../components/CombatCard'
 import WeaponCard from '../components/WeaponCard'
@@ -9,20 +11,13 @@ import { calculateCharacterStats, type CharacterRuleModifiers } from '../domain/
 interface PlayPageProps {
   character: Character
   modifiers: CharacterRuleModifiers
-  currentHealth: number
-  currentMana: number
-
-  onHealthChange: (value: number) => void
-  onManaChange: (value: number) => void
+  dispatch: Dispatch<CharacterAction>
 }
 
 function PlayPage({
   character,
+  dispatch,
   modifiers,
-  currentHealth,
-  currentMana,
-  onHealthChange,
-  onManaChange,
 }: PlayPageProps) {
   const stats = calculateCharacterStats(
     character,
@@ -78,18 +73,34 @@ function PlayPage({
         <div className="resource-grid">
           <ResourceCard
             title="Vida"
-            current={currentHealth}
+            current={character.resources.health.current}
             maximum={stats.maxHealth}
             icon="♥"
-            onChange={onHealthChange}
+            onChange={value => dispatch({
+              type: 'SET_HEALTH',
+              value,
+              modifiers: {
+                bonus: modifiers.maxHealthBonus,
+                reduction: modifiers.maxHealthReduction,
+                multiplier: modifiers.maxHealthMultiplier,
+              },
+            })}
           />
 
           <ResourceCard
             title="Maná"
-            current={currentMana}
+            current={character.resources.mana.current}
             maximum={stats.maxMana}
             icon="◆"
-            onChange={onManaChange}
+            onChange={value => dispatch({
+              type: 'SET_MANA',
+              value,
+              modifiers: {
+                bonus: modifiers.maxManaBonus,
+                reduction: modifiers.maxManaReduction,
+                multiplier: modifiers.maxManaMultiplier,
+              },
+            })}
           />
         </div>
       </section>

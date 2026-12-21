@@ -1,125 +1,50 @@
+import type { Dispatch } from 'react'
+import type { CharacterAction } from '../features/character/character-actions'
 import { useState } from 'react'
-
-import type {
-  InventoryItem,
-  Armor,
-} from '../domain/uroboros/equipment'
 
 import type { Character } from '../domain/uroboros/character'
 
 interface EquipmentPageProps {
   character: Character
-  inventory: InventoryItem[]
-  onInventoryChange: (inventory: InventoryItem[]) => void
-
-  armor: Armor[]
-  onArmorChange: (armor: Armor[]) => void
+  dispatch: Dispatch<CharacterAction>
 }
 
 function EquipmentPage({
   character,
-  inventory,
-  onInventoryChange,
-  armor,
-  onArmorChange,
+  dispatch,
 }: EquipmentPageProps) {
+  const { inventory, equipment: { armor } } = character
   const [newItemName, setNewItemName] = useState('')
   const [newItemCategory, setNewItemCategory] =
     useState('Objetos Varios')
   const [newItemQuantity, setNewItemQuantity] = useState(1)
 
   function changeQuantity(id: string, amount: number) {
-    const updatedInventory = inventory
-      .map((item) => {
-        if (item.id !== id) {
-          return item
-        }
-
-        const newQuantity = Math.max(
-          0,
-          item.quantity + amount,
-        )
-
-        return {
-          ...item,
-          quantity: newQuantity,
-          equippedQuantity: Math.min(
-            item.equippedQuantity,
-            newQuantity,
-          ),
-        }
-      })
-      .filter((item) => item.quantity > 0)
-
-    onInventoryChange(updatedInventory)
+    dispatch({ type: 'CHANGE_ITEM_QUANTITY', id, amount })
   }
 
-  function changeEquippedQuantity(
-    id: string,
-    amount: number,
-  ) {
-    const updatedInventory = inventory.map((item) => {
-      if (item.id !== id) {
-        return item
-      }
-
-      const newEquippedQuantity = Math.max(
-        0,
-        Math.min(
-          item.quantity,
-          item.equippedQuantity + amount,
-        ),
-      )
-
-      return {
-        ...item,
-        equippedQuantity: newEquippedQuantity,
-      }
-    })
-
-    onInventoryChange(updatedInventory)
+  function changeEquippedQuantity(id: string, amount: number) {
+    dispatch({ type: 'CHANGE_EQUIPPED_QUANTITY', id, amount })
   }
 
-  function changeDurability(
-    id: string,
-    amount: number,
-  ) {
-    const updatedArmor = armor.map((piece) => {
-      if (piece.id !== id) {
-        return piece
-      }
-
-      return {
-        ...piece,
-        durability: Math.max(
-          0,
-          piece.durability + amount,
-        ),
-      }
-    })
-
-    onArmorChange(updatedArmor)
+  function changeDurability(id: string, amount: number) {
+    dispatch({ type: 'CHANGE_ARMOR_DURABILITY', id, amount })
   }
 
   function addItem() {
     const name = newItemName.trim()
 
-    if (!name || newItemQuantity < 1) {
+    if (!name || !Number.isSafeInteger(newItemQuantity) || newItemQuantity < 1) {
       return
     }
 
-    const newItem: InventoryItem = {
+    dispatch({
+      type: 'ADD_INVENTORY_ITEM',
       id: crypto.randomUUID(),
       name,
       category: newItemCategory,
       quantity: newItemQuantity,
-      equippedQuantity: 0,
-    }
-
-    onInventoryChange([
-      ...inventory,
-      newItem,
-    ])
+    })
 
     setNewItemName('')
     setNewItemQuantity(1)

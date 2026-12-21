@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { characterReducer as reduce } from '../src/features/character/character-reducer.ts'
+import { createCharacter } from '../src/domain/uroboros/character.ts'
+import { testCharacter } from '../src/domain/uroboros/character.test-data.ts'
+import { wololo } from '../src/fixtures/wololo.ts'
+import { calculateMaxHealth } from '../src/domain/uroboros/rules/health.ts'
+import { calculateMaxMana } from '../src/domain/uroboros/rules/mana.ts'
+
+const add = {
+  type: 'ADD_INVENTORY_ITEM', id: 'a', name: ' Cuerda ',
+  category: 'Objetos Varios', quantity: 3,
+}
+const change = (type, amount, id = 'a') => ({ type, amount, id })
+const equip = 'CHANGE_EQUIPPED_QUANTITY'
+const total = 'CHANGE_ITEM_QUANTITY'
+const wear = 'CHANGE_ARMOR_DURABILITY'
+
+for (const source of [wololo, testCharacter]) {
+  test(source.id + ' · recursos, límites y actualizaciones consecutivas', () => {
+    for (const [type, key, max] of [
+      ['SET_HEALTH', 'health', calculateMaxHealth],
+      ['SET_MANA', 'mana', calculateMaxMana],
+    ]) {
+      const initial = createCharacter(source)
+      const modifiers = { bonus: 3, multiplier: 2 }
+      const full = reduce(initial, { type, value: 9999, modifiers })
+      assert.equal(full.resources[key].current, max(initial, modifiers))
+      const empty = reduce(full, { type, value: -1 })
+      assert.equal(empty.resources[key].current, 0)
+      const step = { type, value: current => current + 1 }
+      const next = [step, step].reduce(reduce, empty)
+      const expected = createCharacter(source)
+      expected.resources[key].current = 2
+      assert.deepEqual(next, expected)
+      assert.deepEqual(initial, source)
+      assert.equal(reduce(next, { type, value: NaN }), next)
+    }
+  })
+}
+
+test('inventario vacío, identificadores, cantidades y equipamiento', () => {
+  const initial = createCharacter(testCharacter)
+  const first = reduce(initial, add)
+  assert.equal(first.inventory[0].name, 'Cuerda')
+  assert.equal(first.inventory[0].equippedQuantity, 0)
+  assert.equal(reduce(first, add), first)
+  const second = reduce(first, { ...add, id: 'b' })
+  assert.deepEqual(second.inventory.map(i => i.id), ['a', 'b'])
+  const equipped = [change(total, 2), change(equip, 10)].reduce(reduce, second)
+  assert.equal(equipped.inventory[0].equippedQuantity, 5)
+  const less = reduce(equipped, change(total, -3))
+  assert.equal(less.inventory[0].equippedQuantity, 2)
+  const off = reduce(less, change(equip, -5))
+  assert.equal(off.inventory[0].equippedQuantity, 0)
+  assert.deepEqual(reduce(off, change(total, -2)).inventory, [second.inventory[1]])
+  assert.equal(equipped.inventory[0].quantity, 5)
+  assert.equal(first.inventory[0].quantity, 3)
+  assert.deepEqual(initial, testCharacter)
+  assert.equal(off.id, initial.id)
+})
+
+test('entradas inválidas e identificadores desconocidos', () => {
+  for (const state of [testCharacter, wololo]) {
+    for (const type of [total, equip, wear]) {
+      assert.equal(reduce(state, change(type, 1, 'missing')), state)
+    }
+    for (const quantity of [0, -1, 0.5, Infinity, NaN]) {
+      assert.equal(reduce(state, { ...add, quantity }), state)
+    }
+    assert.equal(reduce(state, { ...add, name: ' ' }), state)
+  }
+  const state = reduce(testCharacter, add)
+  for (const type of [total, equip]) {
+    assert.equal(reduce(state, change(type, 0.5)), state)
+  }
+})
+
+test('durabilidad sin máximo, aislamiento y conservación de Wololo', () => {
+  const original = structuredClone(wololo)
+  const a = createCharacter(wololo)
+  const b = createCharacter(wololo)
+  const id = a.equipment.armor[0].id
+  const damaged = reduce(a, change(wear, -999, id))
+  const repaired = reduce(damaged, change(wear, 999, id))
+  assert.equal(damaged.equipment.armor[0].durability, 0)
+  assert.equal(reduce(a, change(wear, Infinity, id)), a)
+  const expected = structuredClone(original)
+  expected.equipment.armor[0].durability = 999
+  assert.deepEqual(repaired, expected)
+  assert.deepEqual([add, change(total, -4)].reduce(reduce, repaired), expected)
+  for (const state of [a, b, wololo]) assert.deepEqual(state, original)
+})
