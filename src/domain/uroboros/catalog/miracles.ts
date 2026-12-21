@@ -8,20 +8,9 @@ import type {
   Psalm,
 } from '../abilities'
 
-import {
-  wololoPsalms,
-} from '../../../fixtures/wololo-psalms'
+import { korPsalms } from '../kor-psalms'
 
-// =====================================
-// CATÁLOGO PROVISIONAL
-// =====================================
-
-// Utilizamos los datos existentes.
-// En el siguiente paso trasladaremos
-// las definiciones al dominio central.
-
-export const psalmsCatalog: Psalm[] =
-  wololoPsalms
+export const psalmsCatalog: Psalm[] = korPsalms
 
 export const miraclesCatalog: Miracle[] =
   psalmsCatalog.flatMap(

@@ -5,9 +5,10 @@ import type {
   Armor,
 } from '../domain/uroboros/equipment'
 
-import { wololo } from '../fixtures/wololo'
+import type { Character } from '../domain/uroboros/character'
 
 interface EquipmentPageProps {
+  character: Character
   inventory: InventoryItem[]
   onInventoryChange: (inventory: InventoryItem[]) => void
 
@@ -16,6 +17,7 @@ interface EquipmentPageProps {
 }
 
 function EquipmentPage({
+  character,
   inventory,
   onInventoryChange,
   armor,
@@ -140,7 +142,7 @@ function EquipmentPage({
           <h2>Equipo e inventario</h2>
 
           <p className="character-description">
-            Gestiona los objetos de {wololo.identity.name}
+            Gestiona los objetos de {character.identity.name}
           </p>
         </div>
       </section>
@@ -154,19 +156,19 @@ function EquipmentPage({
           <article className="equipment-card">
             <h3>Arma principal</h3>
 
-            {wololo.equipment.mainHand ? (
+            {character.equipment.mainHand ? (
               <>
                 <strong>
-                  {wololo.equipment.mainHand.name}
-                  {' '}T{wololo.equipment.mainHand.tier}
+                  {character.equipment.mainHand.name}
+                  {' '}T{character.equipment.mainHand.tier}
                 </strong>
 
                 <p>
-                  Impacto: {wololo.equipment.mainHand.impact}
+                  Impacto: {character.equipment.mainHand.impact}
                 </p>
 
                 <p>
-                  Daño: {wololo.equipment.mainHand.damage}
+                  Daño: {character.equipment.mainHand.damage}
                 </p>
               </>
             ) : (
@@ -177,19 +179,19 @@ function EquipmentPage({
           <article className="equipment-card">
             <h3>Arma secundaria</h3>
 
-            {wololo.equipment.secondaryHand ? (
+            {character.equipment.secondaryHand ? (
               <>
                 <strong>
-                  {wololo.equipment.secondaryHand.name}
-                  {' '}T{wololo.equipment.secondaryHand.tier}
+                  {character.equipment.secondaryHand.name}
+                  {' '}T{character.equipment.secondaryHand.tier}
                 </strong>
 
                 <p>
-                  Impacto: {wololo.equipment.secondaryHand.impact}
+                  Impacto: {character.equipment.secondaryHand.impact}
                 </p>
 
                 <p>
-                  Daño: {wololo.equipment.secondaryHand.damage}
+                  Daño: {character.equipment.secondaryHand.damage}
                 </p>
               </>
             ) : (

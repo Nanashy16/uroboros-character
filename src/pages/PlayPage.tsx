@@ -2,12 +2,13 @@ import ResourceCard from '../components/ResourceCard'
 import CombatCard from '../components/CombatCard'
 import WeaponCard from '../components/WeaponCard'
 
-import { wololo } from '../fixtures/wololo'
-import { wololoRuleModifiers } from '../fixtures/wololo-modifiers'
+import type { Character } from '../domain/uroboros/character'
 
-import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats'
+import { calculateCharacterStats, type CharacterRuleModifiers } from '../domain/uroboros/rules/character-stats'
 
 interface PlayPageProps {
+  character: Character
+  modifiers: CharacterRuleModifiers
   currentHealth: number
   currentMana: number
 
@@ -16,14 +17,16 @@ interface PlayPageProps {
 }
 
 function PlayPage({
+  character,
+  modifiers,
   currentHealth,
   currentMana,
   onHealthChange,
   onManaChange,
 }: PlayPageProps) {
   const stats = calculateCharacterStats(
-    wololo,
-    wololoRuleModifiers,
+    character,
+    modifiers,
   )
 
   return (
@@ -34,13 +37,13 @@ function PlayPage({
             Personaje
           </span>
 
-          <h2>{wololo.identity.name}</h2>
+          <h2>{character.identity.name}</h2>
 
           <p className="character-description">
-            {wololo.identity.race} ·{' '}
-            {wololo.identity.ethics} ·{' '}
-            {wololo.identity.mentality} ·{' '}
-            {wololo.identity.style}
+            {character.identity.race} ·{' '}
+            {character.identity.ethics} ·{' '}
+            {character.identity.mentality} ·{' '}
+            {character.identity.style}
           </p>
         </div>
 
@@ -49,7 +52,7 @@ function PlayPage({
             <span>XP disponible</span>
 
             <strong>
-              {wololo.progression.availableXp}
+              {character.progression.availableXp}
             </strong>
           </div>
 
@@ -57,7 +60,7 @@ function PlayPage({
             <span>Dinero</span>
 
             <strong>
-              {wololo.money.toLocaleString('es-ES', {
+              {character.money.toLocaleString('es-ES', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}{' '}
@@ -101,7 +104,7 @@ function PlayPage({
           dodge={stats.dodge}
           penalty={stats.penalty}
           physicalProtection={
-            wololo.combat.physicalProtection
+            character.combat.physicalProtection
           }
         />
       </section>
@@ -112,16 +115,16 @@ function PlayPage({
         </div>
 
         <div className="weapons-grid">
-          {wololo.equipment.mainHand && (
+          {character.equipment.mainHand && (
             <WeaponCard
-              weapon={wololo.equipment.mainHand}
+              weapon={character.equipment.mainHand}
               slot="Principal"
             />
           )}
 
-          {wololo.equipment.secondaryHand && (
+          {character.equipment.secondaryHand && (
             <WeaponCard
-              weapon={wololo.equipment.secondaryHand}
+              weapon={character.equipment.secondaryHand}
               slot="Secundaria"
             />
           )}

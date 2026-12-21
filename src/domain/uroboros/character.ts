@@ -48,3 +48,7 @@ export interface Character {
 
   money: number
 }
+
+export function createCharacter(data: Character): Character {
+  return structuredClone(data)
+}
