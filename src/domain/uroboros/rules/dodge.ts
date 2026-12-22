@@ -11,9 +11,10 @@ export function calculateBaseDodge(
   character: Character,
   penalty = 0,
 ): number {
-  return (
+  return Math.floor(
     10 +
-    character.attributes.dexterity.value -
+    character.attributes.dexterity.value +
+    character.attributes.intelligence.value / 2 -
     penalty
   )
 }

@@ -65,7 +65,7 @@ export const talentsCatalog: TalentDefinition[] = [
 
     archetype: 'Sabiduría General',
 
-    requirements: 'Sabiduría 2, Fe 2',
+    requirements: 'Sabiduría 2, Fe 4',
 
     description:
       'Pasiva: Escoge una deidad. Puedes lanzar milagros de esa deidad. ' +
