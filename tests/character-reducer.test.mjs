@@ -4,8 +4,7 @@ import { characterReducer as reduce } from '../src/features/character/character-
 import { createCharacter } from '../src/domain/uroboros/character.ts'
 import { testCharacter } from '../src/domain/uroboros/character.test-data.ts'
 import { wololo } from '../src/fixtures/wololo.ts'
-import { calculateMaxHealth } from '../src/domain/uroboros/rules/health.ts'
-import { calculateMaxMana } from '../src/domain/uroboros/rules/mana.ts'
+import { calculateCharacterStats } from '../src/domain/uroboros/rules/character-stats.ts'
 
 const add = {
   type: 'ADD_INVENTORY_ITEM', id: 'a', name: ' Cuerda ',
@@ -18,23 +17,38 @@ const wear = 'CHANGE_ARMOR_DURABILITY'
 
 for (const source of [wololo, testCharacter]) {
   test(source.id + ' · recursos, límites y actualizaciones consecutivas', () => {
-    for (const [type, key, max] of [
-      ['SET_HEALTH', 'health', calculateMaxHealth],
-      ['SET_MANA', 'mana', calculateMaxMana],
+    for (const [type, key, maximum] of [
+      ['SET_HEALTH', 'health', 'maxHealth'],
+      ['SET_MANA', 'mana', 'maxMana'],
     ]) {
-      const initial = createCharacter(source)
-      const modifiers = { bonus: 3, multiplier: 2 }
-      const full = reduce(initial, { type, value: 9999, modifiers })
-      assert.equal(full.resources[key].current, max(initial, modifiers))
-      const empty = reduce(full, { type, value: -1 })
+      const modified = createCharacter(source)
+      modified.ruleModifiers = {
+        ...modified.ruleModifiers,
+        maxHealthBonus: 3, maxHealthMultiplier: 2,
+        maxManaBonus: 3, maxManaMultiplier: 2,
+      }
+      const before = structuredClone(modified)
+      const stats = calculateCharacterStats(modified)
+
+      function update(state, value) {
+        const snapshot = structuredClone(state)
+        const result = reduce(state, { type, value })
+        assert.deepEqual(state, snapshot)
+        assert.deepEqual(result.ruleModifiers, before.ruleModifiers)
+        return result
+      }
+
+      const full = update(modified, 9999)
+      assert.equal(full.resources[key].current, stats[maximum])
+      const empty = update(full, -1)
       assert.equal(empty.resources[key].current, 0)
-      const step = { type, value: current => current + 1 }
-      const next = [step, step].reduce(reduce, empty)
-      const expected = createCharacter(source)
+      const increment = current => current + 1
+      const next = update(update(empty, increment), increment)
+      const expected = createCharacter(before)
       expected.resources[key].current = 2
       assert.deepEqual(next, expected)
-      assert.deepEqual(initial, source)
-      assert.equal(reduce(next, { type, value: NaN }), next)
+      assert.equal(update(next, NaN), next)
+      assert.deepEqual(modified, before)
     }
   })
 }

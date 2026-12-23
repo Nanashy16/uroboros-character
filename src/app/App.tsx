@@ -8,7 +8,6 @@ import AbilitiesPage from '../pages/AbilitiesPage'
 import EquipmentPage from '../pages/EquipmentPage'
 
 import { createCharacter } from '../domain/uroboros/character'
-import { wololoRuleModifiers } from '../fixtures/wololo-modifiers'
 import { wololo } from '../fixtures/wololo'
 
 import { characterReducer } from '../features/character/character-reducer'
@@ -103,7 +102,6 @@ function App() {
           {currentPage === 'play' && (
             <PlayPage
               character={character}
-              modifiers={wololoRuleModifiers}
               dispatch={dispatch}
             />
           )}

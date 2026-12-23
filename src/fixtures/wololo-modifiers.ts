@@ -1,4 +1,4 @@
-import type { CharacterRuleModifiers } from '../domain/uroboros/rules/character-stats'
+import type { CharacterRuleModifiers } from '../domain/uroboros/character'
 
 export const wololoRuleModifiers: CharacterRuleModifiers = {
   penalty: 0,

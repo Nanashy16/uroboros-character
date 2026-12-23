@@ -1,6 +1,5 @@
 import type { Character } from '../../domain/uroboros/character'
-import { calculateMaxHealth } from '../../domain/uroboros/rules/health.ts'
-import { calculateMaxMana } from '../../domain/uroboros/rules/mana.ts'
+import { calculateCharacterStats } from '../../domain/uroboros/rules/character-stats.ts'
 import type { CharacterAction } from './character-actions'
 
 export function characterReducer(state: Character, action: CharacterAction): Character {
@@ -14,9 +13,8 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
       const value = typeof action.value === 'function'
         ? action.value(resource.current)
         : action.value
-      const maximum = action.type === 'SET_HEALTH'
-        ? calculateMaxHealth(state, action.modifiers)
-        : calculateMaxMana(state, action.modifiers)
+      const stats = calculateCharacterStats(state)
+      const maximum = key === 'health' ? stats.maxHealth : stats.maxMana
       if (!Number.isFinite(value) || !Number.isFinite(maximum)) return state
 
       const current = Math.max(0, Math.min(maximum, value))

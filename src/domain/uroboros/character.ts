@@ -27,7 +27,27 @@ export interface CharacterTrait {
   description: string
 }
 
+export interface CharacterRuleModifiers {
+  penalty?: number
+
+  maxHealthBonus?: number
+  maxHealthReduction?: number
+  maxHealthMultiplier?: number
+
+  maxManaBonus?: number
+  maxManaReduction?: number
+  maxManaMultiplier?: number
+
+  initiativeBonus?: number
+  initiativeReduction?: number
+
+  dodgeEquipmentBonus?: number
+  dodgeTemporaryBonus?: number
+  dodgeReduction?: number
+}
+
 export interface Character {
+  ruleModifiers?: CharacterRuleModifiers
   id: string
 
   identity: CharacterIdentity
