@@ -47,6 +47,3 @@ jobs:
 
       - name: TypeScript and production build
         run: npm run build
-
-      - name: Controlled CI failure
-        run: exit 1
