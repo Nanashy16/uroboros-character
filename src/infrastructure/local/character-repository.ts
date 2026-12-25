@@ -162,8 +162,8 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
 
 // El marcador solo nace en una base nueva. Una base V2 antigua vacía
 // sin marcador nunca constituye prueba de primera instalación.
-export function loadSession(seed: () => CharacterRecord['character'], name = 'uroboros-character') {
-  return run<CharacterRecord | null>(name, both, 'readwrite', s => {
+export function loadSession(seed?: () => CharacterRecord['character'], name = 'uroboros-character') {
+  return run<CharacterRecord | null | 'new'>(name, both, seed ? 'readwrite' : 'readonly', s => {
     const settings = s.store('settings')
     readSelection(s, id => {
       if (id !== null) return lookup(s, id, record => {
@@ -178,6 +178,7 @@ export function loadSession(seed: () => CharacterRecord['character'], name = 'ur
           if (keys !== 1) return s.finish(null)
           s.read(s.store('characters').count(), count => {
             if (count) return s.finish(null)
+            if (!seed) return s.finish('new')
             const character = seed()
             const now = new Date().toISOString()
             const record = { schemaVersion: CHARACTER_SCHEMA_VERSION, character,

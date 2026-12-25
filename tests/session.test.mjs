@@ -99,3 +99,94 @@ for(const code of ['INVALID_STATE','NOT_FOUND','REVISION_CONFLICT','STORAGE_ERRO
     assert.equal(calls,code==='STORAGE_ERROR'?2:1)
   })
 }
+
+test('Equivalencia profunda y reversión sin escritura',async t=>{
+  tick(t)
+  let calls=0
+  const s=setup(async(c,r)=>{calls++;return ok(c,r)})
+  await s.start()
+  s.dispatch({type:'CHANGE_ITEM_QUANTITY',id:wololo.inventory[0].id,amount:0})
+  s.dispatch(edit(20))
+  s.dispatch(edit(35))
+  t.mock.timers.tick(2500)
+  assert.equal(calls,0)
+  assert.equal(s.snapshot().status,'saved')
+})
+
+test('Reversión durante escritura y reanudación serializada',async()=>{
+  const wait=Promise.withResolvers()
+  let stored=record, reads=0
+  const s=createSession(async()=>{reads++;return stored},async(c,r)=>{
+    await wait.promise
+    stored=await ok(c,r)
+    return stored
+  })
+  await s.start()
+  s.dispatch(edit(12))
+  const pending=s.flush()
+  s.dispatch(edit(35))
+  await s.flush()
+  s.resume()
+  s.resume()
+  assert.equal(reads,1)
+  wait.resolve()
+  await pending
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(reads,2)
+  assert.equal(stored.revision,5)
+  assert.equal(stored.character.resources.health.current,35)
+})
+
+test('Revisión externa limpia, edición durante lectura, cancelar y confirmar',async()=>{
+  let stored=record
+  const s=createSession(async()=>stored,assert.fail)
+  await s.start()
+  stored={...record,revision:4,character:{...wololo,money:44}}
+  await s.resume()
+  assert.equal(s.snapshot().character.money,44)
+  stored={...record,revision:5}
+  const check=s.resume()
+  s.dispatch(edit(14))
+  await check
+  assert.equal(s.snapshot().code,'REVISION_CONFLICT')
+  await s.reload(false)
+  assert.equal(s.snapshot().character.resources.health.current,14)
+  await s.reload(true)
+  assert.equal(s.snapshot().character,wololo)
+  assert.equal(s.hasChanges(),false)
+})
+
+test('A-B-A con desmontaje y respuesta tardía de la primera A',async()=>{
+  const wait=Promise.withResolvers()
+  const a=createSession(()=>wait.promise,ok)
+  const pending=a.start()
+  a.dispose()
+  const b=createSession(async()=>({...record,character:{...wololo,id:'B'}}),ok)
+  await b.start()
+  assert.equal(b.snapshot().character.id,'B')
+  b.dispose()
+  const next=setup(ok)
+  await next.start()
+  assert.notEqual(a.id,next.id)
+  next.dispatch(edit(22))
+  await next.flush()
+  wait.resolve(record)
+  await pending
+  assert.equal(a.snapshot().character,undefined)
+  assert.equal(next.snapshot().character.resources.health.current,22)
+})
+
+test('Reintentos repetidos solo para fallos de almacenamiento',async()=>{
+  for(const code of ['INVALID_DATA','DUPLICATE_ID','STORAGE_ERROR']){
+    let calls=0
+    const s=setup(async()=>{calls++;throw {code}})
+    await s.start()
+    s.dispatch(edit(21))
+    await s.flush()
+    await s.retry()
+    await s.retry()
+    assert.equal(calls,code==='STORAGE_ERROR'?3:1)
+    assert.equal(s.snapshot().code,code)
+    assert.equal(s.snapshot().character.resources.health.current,21)
+  }
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useRef, useEffect, useState, useSyncExternalStore } from 'react'
 
 import '../styles/App.css'
 
@@ -12,8 +12,17 @@ import { wololo } from '../fixtures/wololo'
 
 import { loadSession, saveSession } from '../infrastructure/local/character-repository'
 
+const errors = {
+  INVALID_DATA: 'Los datos no son válidos. Se han conservado sin reparar.',
+  INVALID_STATE: 'La selección ha cambiado o ya no está disponible.',
+  DUPLICATE_ID: 'Ya existe ese identificador. No se creó la copia.',
+  NOT_FOUND: 'No se encuentra el personaje seleccionado.',
+  REVISION_CONFLICT: 'Otra sesión ha modificado la ficha.',
+  STORAGE_ERROR: 'No se pudo acceder al almacenamiento local.',
+}
+
 const labels = {
-  loading: 'Cargando…', pending: 'Cambios pendientes', saving: 'Guardando…',
+  new: 'Primera partida', loading: 'Cargando…', pending: 'Cambios pendientes', saving: 'Guardando…',
   saved: 'Guardado', error: 'Error de almacenamiento',
   conflict: 'Conflicto de sesión', empty: 'Sin personaje seleccionado',
 }
@@ -26,15 +35,21 @@ type AppPage =
 
 function App() {
   const [session] = useState(() => createSession(
-    () => loadSession(() => ({ ...structuredClone(wololo), id: crypto.randomUUID() })),
+    accept => loadSession(accept ? () => ({ ...structuredClone(wololo), id: crypto.randomUUID() }) : undefined),
     saveSession,
   ))
-  const { character, status } = useSyncExternalStore(session.subscribe, session.snapshot)
+  const generation = useRef(0)
+  const [kept, setKept] = useState(false)
+  const { character, status, code } = useSyncExternalStore(session.subscribe, session.snapshot)
   const { dispatch } = session
   useEffect(() => {
+    const lifecycle = generation
+    const mount = ++lifecycle.current
     void session.start()
+    const show = () => { void session.resume() }
+    window.addEventListener('pageshow', show)
     const hide = () => { void session.flush() }
-    const visibility = () => { if (document.hidden) hide() }
+    const visibility = () => { if (document.hidden) hide(); else show() }
     const warn = (event: BeforeUnloadEvent) => {
       if (session.hasChanges()) {
         hide()
@@ -49,17 +64,21 @@ function App() {
       document.removeEventListener('visibilitychange', visibility)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('pageshow', show)
       hide()
+      queueMicrotask(() => { if (lifecycle.current === mount) session.dispose() })
     }
   }, [session])
 
   const [currentPage, setCurrentPage] =
     useState<AppPage>('play')
 
-  const retry = <button type="button" onClick={session.retry}>Reintentar</button>
+  const retry = code === 'STORAGE_ERROR' && <button type="button" onClick={session.retry}>Reintentar</button>
   if (!character) return (
-    <main className="app" role="status">
-      {labels[status]} {status === 'error' && retry}
+    <main className="app session-panel" role="status">
+      <h1>{labels[status]}</h1>
+      {code && errors[code]} {retry}
+      {status === 'new' && <button onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>}
     </main>
   )
   const blocked = status === 'error' || status === 'conflict'
@@ -76,9 +95,18 @@ function App() {
         </p>
       </header>
 
-      {blocked && <div role="alert">
-        Edición pausada. Los cambios siguen en esta pestaña y se perderán al recargar.
-        {status === 'error' ? retry : ' Otra sesión cambió la ficha o la selección. Anota tus cambios antes de recargar.'}
+      {blocked && <div role="alert" className="session-panel">
+        {code && errors[code]} Edición pausada. {retry}
+        {status === 'conflict' && <>
+          <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>
+          {kept && <span>Vista local conservada sin sobrescribir la ficha.</span>}
+          <button onClick={() => {
+            if (!session.hasChanges() || window.confirm('¿Descartar los cambios locales y recargar la ficha almacenada?')) {
+              setKept(false)
+              void session.reload(true)
+            }
+          }}>Recargar la versión almacenada</button>
+        </>}
       </div>}
       <div className="app-body">
         <aside className="sidebar">
