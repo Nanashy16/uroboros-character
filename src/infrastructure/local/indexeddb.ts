@@ -1,0 +1,94 @@
+import type { RepositoryError } from '../../application/persistence/repository-errors'
+
+const storage = (cause: unknown): RepositoryError => ({ code: 'STORAGE_ERROR', cause })
+
+function open(name: string): Promise<IDBDatabase> {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, 2)
+    let abandoned = false
+    const timeout = setTimeout(() => abandon(new Error('Tiempo de apertura agotado')), 10000)
+    function abandon(cause: unknown) {
+      abandoned = true
+      clearTimeout(timeout)
+      reject(cause)
+    }
+    request.onblocked = () => abandon(new Error('Actualización bloqueada por otra conexión'))
+    request.onupgradeneeded = event => {
+      const tx = request.transaction!
+      if (abandoned) return tx.abort()
+      const db = request.result
+      if (event.oldVersion === 0) {
+        db.createObjectStore('characters', { keyPath: 'character.id' })
+        db.createObjectStore('settings')
+      }
+      // V2 impide reabrir con el cliente V1. Los datos no se reescriben.
+      try {
+        const characters = tx.objectStore('characters')
+        const settings = tx.objectStore('settings')
+        if (characters.keyPath !== 'character.id' || settings.keyPath !== null ||
+            characters.autoIncrement || settings.autoIncrement || db.objectStoreNames.length !== 2)
+          throw new Error('Esquema físico incompatible')
+      } catch (cause) {
+        tx.abort()
+        abandon(cause)
+      }
+    }
+    request.onerror = () => abandon(request.error)
+    request.onsuccess = () => {
+      clearTimeout(timeout)
+      const db = request.result
+      if (abandoned) return db.close()
+      db.onversionchange = () => db.close()
+      resolve(db)
+    }
+  }).catch(cause => { throw storage(cause) })
+}
+
+export interface Session<T> {
+  store: (name: string) => IDBObjectStore
+  read: <R>(request: IDBRequest<R>, next: (value: R) => void) => void
+  finish: (value: T) => void
+  fail: (error: RepositoryError) => void
+}
+
+// Una conexión por operación. Las solicitudes encadenadas se programan
+// dentro del evento de IndexedDB para mantener activa la transacción.
+export async function run<T>(name: string, stores: string[], mode: IDBTransactionMode,
+  start: (session: Session<T>) => void): Promise<T> {
+  const db = await open(name)
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      let tx: IDBTransaction
+      try { tx = db.transaction(stores, mode) }
+      catch (cause) { reject(storage(cause)); return }
+      let result: T
+      let failure: RepositoryError | undefined
+      tx.oncomplete = () => resolve(result)
+      tx.onabort = () => reject(failure ?? storage(tx.error))
+      tx.onerror = event => {
+        failure ??= storage((event.target as IDBRequest).error)
+        // No depender de que el evento conserve su acción predeterminada.
+        if (event.cancelable) {
+          event.preventDefault()
+          try { tx.abort() } catch { /* ya abortada */ }
+        }
+      }
+      function fail(error: RepositoryError) {
+        failure ??= error
+        tx.abort()
+      }
+      function guard(action: () => void) {
+        try { action() }
+        catch (cause) { fail(storage(cause)) }
+      }
+      guard(() => start({
+        store: key => tx.objectStore(key),
+        read(request, next) {
+          request.onsuccess = () => guard(() => next(request.result))
+        },
+        finish(value) { result = value },
+        fail,
+      }))
+    })
+  } finally { db.close() }
+}
