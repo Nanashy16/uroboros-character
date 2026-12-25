@@ -1532,3 +1532,28 @@
   }
 
 }
+.save-status { display: block; font-size: 0.8rem; letter-spacing: normal; }
+
+.app-header {
+  height: auto;
+  min-height: 72px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 8px;
+}
+.character-name, .session-panel, .session-panel button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.session-panel { padding: 1rem; box-sizing: border-box; }
+.session-panel button {
+  display: block;
+  margin: 8px 0;
+  padding: 12px;
+  color: #121212;
+  background: #e5cb8e;
+  border-radius: 6px;
+  cursor: pointer;
+}

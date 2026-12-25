@@ -31,4 +31,17 @@ Durante el desarrollo del MVP, el coste adicional de infraestructura debe manten
 - DT-02.9. Se conservan los registros corruptos. El listado se rechaza con INVALID_DATA e identifica la clave afectada.
 - DT-02.10. Una apertura abandonada no puede iniciar escrituras tardías. Las operaciones solo confirman éxito al completar la transacción.
 
-La fusión permanece pendiente de una nueva auditoría independiente y autorización expresa.
+F03-T02 cerrada y fusionada mediante PR #7 en 2446978f18cf3708c2d99aaa2e09da30fe7b0568.
+
+## F03-T03 · Autorización del propietario (25-12-2026)
+
+1. DT-03.1. Copia independiente de Wololo con UUID nuevo solo en primera instalación acreditada tras aceptar expresamente. Cerrar sin aceptar conserva pending. No regenerar eliminados.
+2. DT-03.2. Guardado tras 500 ms de pausa, objetivo de 2 s durante edición continua y cola serializada. Omitir contenido equivalente al confirmado y conservar ediciones durante la escritura.
+3. DT-03.3. Indicadores de carga, pendiente, guardando, guardado, error y conflicto.
+4. DT-03.4. Bloquear sesiones obsoletas sin sobrescribir. Mantener la vista local o recargar la misma ficha con confirmación de descarte si hay cambios.
+5. DT-03.5. Gestor independiente de React, inicio idempotente y respuestas invalidadas al desmontar.
+6. DT-03.6. Revalidar pending, ausencia de registros y claves adicionales en settings y creación, selección y confirmación atómicas en IndexedDB V2.
+7. DT-03.7. Aislar sesión, identidad y revisión en cada escritura. Identidad propia por instancia y operación, incluso A-B-A.
+8. DT-03.8. Intentar guardar en segundo plano, sin garantizar persistencia ante terminación forzada. Revalidar al volver a visible o pageshow tras las escrituras propias. Incorporar revisiones externas únicamente con sesión limpia.
+
+Implementación autorizada. Fusión y cierre pendientes de autorización posterior.

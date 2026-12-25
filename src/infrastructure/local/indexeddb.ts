@@ -2,7 +2,7 @@ import type { RepositoryError } from '../../application/persistence/repository-e
 
 const storage = (cause: unknown): RepositoryError => ({ code: 'STORAGE_ERROR', cause })
 
-function open(name: string): Promise<IDBDatabase> {
+function open(name: string, installing: boolean): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 2)
     let abandoned = false
@@ -19,7 +19,8 @@ function open(name: string): Promise<IDBDatabase> {
       const db = request.result
       if (event.oldVersion === 0) {
         db.createObjectStore('characters', { keyPath: 'character.id' })
-        db.createObjectStore('settings')
+        const settings = db.createObjectStore('settings')
+        if (installing) settings.add('pending', 'firstInstall')
       }
       // V2 impide reabrir con el cliente V1. Los datos no se reescriben.
       try {
@@ -54,8 +55,8 @@ export interface Session<T> {
 // Una conexión por operación. Las solicitudes encadenadas se programan
 // dentro del evento de IndexedDB para mantener activa la transacción.
 export async function run<T>(name: string, stores: string[], mode: IDBTransactionMode,
-  start: (session: Session<T>) => void): Promise<T> {
-  const db = await open(name)
+  start: (session: Session<T>) => void, installing = false): Promise<T> {
+  const db = await open(name, installing)
   try {
     return await new Promise<T>((resolve, reject) => {
       let tx: IDBTransaction
