@@ -42,8 +42,10 @@ async function client(tab,url,name) {
     window.input = ${input}
     window.id = input.id
   })()`)
-  return code => evaluate(`(async () => {try {return await (${code})}
+  const request = code => evaluate(`(async () => {try {return await (${code})}
     catch(e){if(!e.code) throw e; return {code:e.code, cause:e.cause?.name}}})()`)
+  request.command = evaluate.command
+  return request
 }
 
 test('B-01 Chrome real · escenarios aislados', {timeout:180000}, async t => {
@@ -153,14 +155,19 @@ test('A-02 dos procesos Chrome · mismo perfil y origen', {timeout:120000}, asyn
   },bin)
 })
 
-test('M-02 cuota real limitada en perfil temporal', {timeout:60000},async t=>{
+test('M-02 cuota real limitada en perfil temporal', {timeout:100000},async t=>{
   const bin = executable(), url = await origin(t)
-  await session(profile(t),async(tab,send)=>{
+  await session(profile(t),async tab=>{
     const a = await client(tab,url,randomUUID())
     const original = await a('repo.save(input,null)')
     assert.equal(original.revision,1)
     assert.equal(await a('repo.setActiveCharacterId(id)'),undefined)
-    await send('Storage.overrideQuotaForOrigin',{origin:url, quotaSize:1024})
+    await a.command('Storage.overrideQuotaForOrigin',{origin:url, quotaSize:1024})
+    const quota = await a.command('Storage.getUsageAndQuota',{origin:url})
+    assert.equal(quota.overrideActive,true)
+    assert.equal(quota.quota,1024)
+    // Dejar caducar la reserva de espacio de la primera escritura de IndexedDB.
+    await new Promise(resolve => setTimeout(resolve,31000))
     const result = await a('repo.save({...input,identity:{...input.identity,biography:Array.from({length:60000},()=>crypto.randomUUID()).join("")}},1)')
     assert.equal(result.code,'STORAGE_ERROR')
     assert.equal(result.cause,'QuotaExceededError')

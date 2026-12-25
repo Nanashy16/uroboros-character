@@ -78,7 +78,7 @@ export async function session(dir, work, binary = executable()) {
       const req = pending.get(id)
       if (!req) continue
       pending.delete(id)
-      if (error) req.reject(Error(error.message))
+      if (error) req.reject(Error(req.method + ': ' + error.message))
       else req.resolve(result)
     }
   })
@@ -86,6 +86,7 @@ export async function session(dir, work, binary = executable()) {
     if (stopped) throw stopped
     const id = ++serial
     const req = Promise.withResolvers()
+    req.method = method
     pending.set(id, req)
     const timeout = setTimeout(() => req.reject(Error('Tiempo agotado: ' + method)), 25000)
     try {
@@ -102,6 +103,7 @@ export async function session(dir, work, binary = executable()) {
       if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text)
       return result.value
     }
+    evaluate.command = (method,params) => send(method,params,sessionId)
     await send('Page.navigate', {url}, sessionId)
     for (let i = 0; i < 200; i++) {
       await delay(30)
