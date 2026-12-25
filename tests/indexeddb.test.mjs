@@ -1,11 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import { spawn } from 'node:child_process'
-import { stripTypeScriptTypes } from 'node:module'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { createIndexedDbCharacterRepository } from '../src/infrastructure/local/character-repository.ts'
 import { wololo } from '../src/fixtures/wololo.ts'
 
@@ -16,117 +10,161 @@ test('Valida argumentos antes de acceder al almacenamiento', async () => {
     await assert.rejects(result, { code: 'INVALID_DATA' })
 })
 
-async function exercise(repoFactory, input) {
-  function check(ok, label) { if (!ok) throw Error(label) }
-  async function rejects(promise, code) {
-    try { await promise } catch (error) { check(error.code === code, JSON.stringify(error)); return }
-    throw Error('Se esperaba ' + code)
-  }
-  const name = crypto.randomUUID()
-  const a = repoFactory(name)
-  const b = repoFactory(name)
-  const id = input.id
-  check((await a.list()).length === 0 && await a.getById(id) === null, 'vacío')
-  const copy = structuredClone(input)
-  const pending = a.save(copy, null)
-  copy.money++
-  const first = await pending
-  check(first.revision === 1 && first.character.money === input.money, 'copia inicial')
-  first.character.money++
-  check(JSON.stringify((await b.getById(id)).character) === JSON.stringify(input), 'reapertura')
-  await rejects(b.save(input, null), 'DUPLICATE_ID')
-  const results = await Promise.allSettled([a.save(input, 1), b.save({...input, money: 9}, 1)])
-  const winner = results.find(r => r.status === 'fulfilled')?.value
-  const error = results.find(r => r.status === 'rejected')?.reason
-  check(winner?.revision === 2 && error?.code === 'REVISION_CONFLICT' &&
-    error.expected === 1 && error.actual === 2 && winner.createdAt === first.createdAt &&
-    (await a.getById(id)).character.money === winner.character.money, 'concurrencia')
-  await rejects(a.deletePermanently(id, 2), 'INVALID_STATE')
-  await rejects(a.setActiveCharacterId('missing'), 'NOT_FOUND')
-  await a.setActiveCharacterId(id)
-  check(await b.getActiveCharacterId() === id, 'selección')
-  await a.moveToTrash(id, 2)
-  check(await b.getActiveCharacterId() === null && !(await a.list()).length &&
-    (await a.list('trash'))[0].revision === 3 && (await b.getById(id)).deletedAt, 'papelera')
-  await rejects(a.setActiveCharacterId(id), 'INVALID_STATE')
-  await rejects(a.save(input, null), 'DUPLICATE_ID')
-  await rejects(a.save(input, 3), 'INVALID_STATE')
-  await a.save({...input, id: 'other'}, null)
-  await a.setActiveCharacterId('other')
-  check((await a.restore(id, 3)).revision === 4 && await b.getActiveCharacterId() === 'other', 'restauración')
-  await a.setActiveCharacterId(null)
-  await a.moveToTrash(id, 4)
-  await rejects(a.deletePermanently(id, 3), 'REVISION_CONFLICT')
-  await a.deletePermanently(id, 5)
-  check(await b.getById(id) === null, 'borrado')
+import { executable, origin, profile, session } from './helpers/chrome.mjs'
+import { randomUUID } from 'node:crypto'
 
-  async function inject(record) {
-    await new Promise((resolve, reject) => {
-      const open = indexedDB.open(name)
-      open.onerror = () => reject(open.error)
-      open.onsuccess = () => {
-        const db = open.result
-        const tx = db.transaction('characters', 'readwrite')
-        tx.oncomplete = resolve
-        tx.onabort = () => reject(tx.error)
-        tx.objectStore('characters').put(record)
-        db.close()
-      }
-    })
-  }
-  const max = Number.MAX_SAFE_INTEGER
-  await inject({...first, revision: max})
-  await a.setActiveCharacterId(id)
-  await rejects(a.moveToTrash(id, max), 'INVALID_DATA')
-  check(await b.getActiveCharacterId() === id && (await b.getById(id)).revision === max, 'rollback')
-  await inject({...first, schemaVersion: 2})
-  await rejects(a.list(), 'INVALID_DATA')
-  await rejects(a.getById(id), 'INVALID_DATA')
-  await rejects(a.save(input, 1), 'INVALID_DATA')
-  await new Promise((resolve, reject) => {
-    const open = indexedDB.open(name, 2)
-    open.onsuccess = () => { open.result.close(); resolve() }
-    open.onerror = () => reject(open.error)
-  })
-  await rejects(a.list(), 'STORAGE_ERROR')
+test('B-02 excepciones de inspección y clonación', async () => {
+  const repo = createIndexedDbCharacterRepository()
+  const {proxy,revoke} = Proxy.revocable(wololo,{})
+  revoke()
+  for (const value of [proxy, new Proxy(wololo,{}), new Proxy(wololo,{ownKeys(){throw Error()}})])
+    await assert.rejects(repo.save(value,null),{code:'INVALID_DATA'})
+  let read = false
+  await assert.rejects(repo.save({...wololo,get id(){read=true; return 'a'}},null),{code:'INVALID_DATA'})
+  assert.equal(read,false)
+})
+
+test('B-03 ejecutable explícito, ausente, inicio fallido y salida prematura', async t => {
+  assert.equal(executable({CHROME_BIN:process.execPath}),process.execPath)
+  const missing = '/inexistente/uroboros/chrome'
+  assert.throws(()=>executable({CHROME_BIN:missing}),/CHROME_BIN/)
+  const dir = profile(t)
+  await assert.rejects(session(dir, assert.fail, missing))
+  await assert.rejects(session(dir, assert.fail, process.execPath))
+})
+
+const input = JSON.stringify(wololo)
+async function client(tab,url,name) {
+  const evaluate = await tab(url)
+  await evaluate(`(async () => {
+    const mod = await import('/src/infrastructure/local/character-repository.ts')
+    window.repo = mod.createIndexedDbCharacterRepository('${name}')
+    window.input = ${input}
+    window.id = input.id
+  })()`)
+  return code => evaluate(`(async () => {try {return await (${code})}
+    catch(e){if(!e.code) throw e; return {code:e.code, cause:e.cause?.name}}})()`)
 }
 
-test('IndexedDB real en Chrome', { timeout: 45000 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'uroboros-'))
-  const { promise, resolve, reject } = Promise.withResolvers()
-  const server = createServer((req, res) => {
-    if (req.url === '/') return res.end(`<!doctype html><script type="module">
-      try {
-        const mod = await import('/src/infrastructure/local/character-repository.ts')
-        await (${exercise})(mod.createIndexedDbCharacterRepository, ${JSON.stringify(wololo).replaceAll('<','\\u003c')})
-        await fetch('/ok')
-      } catch(e) { await fetch('/fail', {method:'POST', body:e.stack || JSON.stringify(e)}) }
-    </script>`)
-    if (req.url === '/ok') { resolve(); return res.end() }
-    if (req.url === '/fail') {
-      let body = ''
-      req.on('data', chunk => body += chunk)
-      req.on('end', () => { reject(Error(body)); res.end() })
-      return
+test('B-01 Chrome real · escenarios aislados', {timeout:180000}, async t => {
+  const bin = executable()
+  const url = await origin(t)
+  const dir = profile(t)
+  await session(dir,async tab => {
+    const page = await tab(url)
+    for (const key of ['lifecycle','retirement','copies','corruption','selection','overflow',
+      'rollback','migration','failedMigration','blocked','queued']) {
+      await t.test(key, () => page(`import('/scenarios.mjs').then(m=>m.run('${key}',${input}))`))
     }
-    if (/^\/src\/[a-z/-]+\.ts$/.test(req.url)) {
-      res.setHeader('Content-Type', 'text/javascript')
-      return res.end(stripTypeScriptTypes(readFileSync('.' + req.url, 'utf8')))
+
+    const aTab = await tab(url)
+    const bTab = await tab(url)
+    const race = async (before, left, right, expected, verify) => {
+      const name = randomUUID()
+      const init = `import('/src/infrastructure/local/character-repository.ts').then(m=>{
+        window.repo=m.createIndexedDbCharacterRepository('${name}'); window.input=${input};window.id=input.id
+      })`
+      await Promise.all([aTab(init),bTab(init)])
+      await aTab(`(async()=>{${before}})()`)
+      const request = (page,code) => page(`${code}.then(()=> 'OK',e=>e.code)`)
+      const results = await Promise.all([request(aTab,left),request(bTab,right)])
+      assert.deepEqual(results.sort(),expected.sort())
+      assert.equal(await bTab(`(async()=>${verify})()`),true)
     }
-    res.writeHead(404).end()
-  })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const child = spawn(process.env.CHROME_BIN || 'google-chrome', ['--headless', '--disable-gpu',
-    '--user-data-dir=' + dir, 'http://127.0.0.1:' + server.address().port], {stdio: 'inherit'})
-  child.on('error', reject)
-  child.on('exit', code => reject(Error('Chrome terminó con código ' + code)))
-  t.after(async () => {
-    server.close()
-    server.closeAllConnections()
-    if (child.pid && child.exitCode === null && !child.signalCode) {
-      await new Promise(resolve => { child.once('exit', resolve); child.kill() })
+    const save = 'repo.save(input,null)'
+    const create = 'await '+save+';'
+    const trash = create+'await repo.moveToTrash(id,1);'
+    const remove = 'repo.deletePermanently(id,2)'
+    await t.test('dos pestañas · creación',()=>race('',save,save,['OK','DUPLICATE_ID'],
+      '(await repo.list()).length===1'))
+    await t.test('dos pestañas · edición',()=>race(create,'repo.save({...input,money:41},1)',
+      'repo.save({...input,money:42},1)',['OK','REVISION_CONFLICT'],
+      '[41,42].includes((await repo.getById(id)).character.money) && (await repo.getById(id)).revision===2'))
+    await t.test('dos pestañas · edición y papelera',()=>race(create,'repo.save(input,1)',
+      'repo.moveToTrash(id,1)',['OK','REVISION_CONFLICT'],'(await repo.getById(id)).revision===2'))
+    await t.test('dos pestañas · retirada y creación',()=>race(trash,remove,save,
+      ['OK','DUPLICATE_ID'],'(await repo.getById(id))===null'))
+    await t.test('dos pestañas · doble borrado',()=>race(trash,remove,remove,
+      ['OK','NOT_FOUND'],'(await repo.getById(id))===null'))
+    await t.test('dos pestañas · personajes distintos',()=>race('',save,'repo.save({...input,id:"y"},null)',
+      ['OK','OK'],'(await repo.list()).length===2'))
+    await t.test('dos pestañas · restauración y selección',()=>race(trash+'await repo.save({...input,id:"y"},null);',
+      'repo.restore(id,2)','repo.setActiveCharacterId("y")',['OK','OK'],
+      '(await repo.getActiveCharacterId())==="y" && (await repo.getById(id)).deletedAt===null'))
+    for (const restore of [true,false]) {
+      await t.test(restore?'restaurar y eliminar':'seleccionar y enviar a papelera',async()=>{
+        const name = randomUUID()
+        const a = await client(tab,url,name), b = await client(tab,url,name)
+        assert.equal((await a(save)).revision,1)
+        if (restore) assert.equal((await a('repo.moveToTrash(id,1)')).revision,2)
+        const [first,second] = await Promise.all([
+          a(restore?'repo.restore(id,2)':'repo.setActiveCharacterId(id)'),
+          b(restore?remove:'repo.moveToTrash(id,1)')])
+        if (restore) {
+          if (first.code) {
+            assert.equal(first.code,'NOT_FOUND')
+            assert.equal(second,undefined)
+            assert.equal(await a('repo.getById(id)'),null)
+          } else {
+            assert.equal(first.revision,3)
+            assert.equal(second.code,'REVISION_CONFLICT')
+            assert.deepEqual(await a('repo.getById(id)'),first)
+          }
+        } else {
+          assert.ok(first===undefined || first.code==='INVALID_STATE')
+          assert.equal(second.revision,2)
+          assert.equal(await a('repo.getActiveCharacterId()'),null)
+        }
+      })
     }
-    rmSync(dir, {recursive:true, force:true, maxRetries:5})
-  })
-  await promise
+  },bin)
+})
+
+test('A-02 dos procesos Chrome · mismo perfil y origen', {timeout:120000}, async t => {
+  const bin = executable()
+  const url = await origin(t), dir = profile(t), name = randomUUID()
+  const read = 'Promise.all([repo.list(),repo.list("trash"),repo.getActiveCharacterId()])'
+  const expected = await session(dir,async tab=>{
+    const a = await client(tab,url,name)
+    assert.equal((await a('repo.save(input,null)')).revision,1)
+    assert.equal((await a('repo.save({...input,money:555},1)')).revision,2)
+    assert.equal(await a('repo.setActiveCharacterId(id)'),undefined)
+    for (const other of ['trash','gone']) {
+      assert.equal((await a(`repo.save({...input,id:"${other}"},null)`)).revision,1)
+      assert.equal((await a(`repo.moveToTrash("${other}",1)`)).revision,2)
+    }
+    assert.equal(await a('repo.deletePermanently("gone",2)'),undefined)
+    const result = await a(read)
+    assert.deepEqual(result[0][0].character,{...wololo,money:555})
+    assert.equal(result[1][0].character.id,'trash')
+    assert.equal(result[2],wololo.id)
+    return result
+  },bin)
+  await session(dir,async tab=>{
+    const b = await client(tab,url,name)
+    assert.deepEqual(await b(read),expected)
+    assert.equal((await b('repo.save({...input,id:"gone"},null)')).code,'DUPLICATE_ID')
+    const empty = await client(tab,url,randomUUID())
+    assert.deepEqual(await empty(read),[[],[],null])
+  },bin)
+  await session(profile(t),async tab=>{
+    const isolated = await client(tab,url,name)
+    assert.deepEqual(await isolated(read),[[],[],null])
+  },bin)
+})
+
+test('M-02 cuota real limitada en perfil temporal', {timeout:60000},async t=>{
+  const bin = executable(), url = await origin(t)
+  await session(profile(t),async(tab,send)=>{
+    const a = await client(tab,url,randomUUID())
+    const original = await a('repo.save(input,null)')
+    assert.equal(original.revision,1)
+    assert.equal(await a('repo.setActiveCharacterId(id)'),undefined)
+    await send('Storage.overrideQuotaForOrigin',{origin:url, quotaSize:1024})
+    const result = await a('repo.save({...input,identity:{...input.identity,biography:Array.from({length:60000},()=>crypto.randomUUID()).join("")}},1)')
+    assert.equal(result.code,'STORAGE_ERROR')
+    assert.equal(result.cause,'QuotaExceededError')
+    assert.deepEqual(await a('repo.getById(id)'),original)
+    assert.equal(await a('repo.getActiveCharacterId()'),wololo.id)
+  },bin)
 })

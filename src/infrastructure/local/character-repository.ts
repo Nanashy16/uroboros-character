@@ -6,12 +6,25 @@ import { validateCharacterRecord } from '../../application/persistence/validatio
 import { run, type Session } from './indexeddb.ts'
 
 const both = ['characters', 'settings']
+const retired = (id: string) => ['retiredCharacterId', id]
 const selection = 'activeCharacterId'
 const validId = (id: unknown): id is string => typeof id === 'string' && !!id.trim()
 function invalid(path: string): RepositoryError {
   const code = path === 'expectedRevision' ? 'INVALID_REVISION'
     : path === 'scope' ? 'INVALID_TYPE' : 'INVALID_IDENTIFIER'
   return { code: 'INVALID_DATA', errors: [{ path, code, message: 'Valor inválido en ' + path }] }
+}
+
+function malformed(path: string): RepositoryError {
+  return { code: 'INVALID_DATA', errors: [{ path, code: 'INVALID_STRUCTURE', message: 'Estructura inválida' }] }
+}
+
+function readSelection<T>(s: Session<T>, next: (id: string | null) => void) {
+  s.read(s.store('settings').openCursor(selection), cursor => {
+    if (!cursor) return next(null)
+    if (!validId(cursor.value)) return s.fail(invalid(selection))
+    next(cursor.value)
+  })
 }
 
 function lookup<T>(s: Session<T>, id: string, next: (record: CharacterRecord | null) => void) {
@@ -59,7 +72,12 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
         s.read(s.store('characters').openCursor(), cursor => {
           if (!cursor) return s.finish(records)
           const parsed = validateCharacterRecord(cursor.value)
-          if (parsed.valid === false) return s.fail({ code: 'INVALID_DATA', errors: parsed.errors })
+          if (parsed.valid === false) return s.fail({
+            code: 'INVALID_DATA',
+            errors: parsed.errors.map(issue => ({
+              ...issue, path: 'characters[' + JSON.stringify(cursor.primaryKey) + '].' + issue.path,
+            })),
+          })
           if ((parsed.value.deletedAt === null) === (scope === 'active')) records.push(parsed.value)
           cursor.continue()
         })
@@ -70,24 +88,32 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
       return run<CharacterRecord | null>(name, ['characters'], 'readonly', s => lookup(s, id, s.finish))
     },
     async save(input, expected) {
-      const parsed = validateCharacter(input)
+      let parsed
+      try { parsed = validateCharacter(input) }
+      catch { throw malformed('character') }
       if (parsed.valid === false) throw { code: 'INVALID_DATA', errors: parsed.errors } satisfies RepositoryError
       let character
       try { character = structuredClone(parsed.value) }
-      catch (cause) { throw { code: 'STORAGE_ERROR', cause } satisfies RepositoryError }
-      if (expected === null) return run<CharacterRecord>(name, ['characters'], 'readwrite', s => {
-        const now = new Date().toISOString()
-        write(s, { schemaVersion: CHARACTER_SCHEMA_VERSION, character, revision: 1,
-          createdAt: now, updatedAt: now, deletedAt: null }, true)
+      catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'DataCloneError') throw malformed('character')
+        throw { code: 'STORAGE_ERROR', cause } satisfies RepositoryError
+      }
+      if (expected === null) return run<CharacterRecord>(name, both, 'readwrite', s => {
+        const id = character.id
+        s.read(s.store('settings').openCursor(retired(id)), mark => {
+          if (mark) return s.fail(mark.value === true ? { code: 'DUPLICATE_ID', id } : malformed('retiredCharacterId'))
+          const now = new Date().toISOString()
+          write(s, { schemaVersion: CHARACTER_SCHEMA_VERSION, character, revision: 1,
+            createdAt: now, updatedAt: now, deletedAt: null }, true)
+        })
       })
       return change<CharacterRecord>(character.id, expected, false, ['characters'], (s, old) =>
         write(s, { ...old, character, revision: expected + 1, updatedAt: new Date().toISOString() }))
     },
     getActiveCharacterId() {
       return run<string | null>(name, both, 'readonly', s => {
-        s.read(s.store('settings').get(selection), id => {
-          if (id === undefined) return s.finish(null)
-          if (!validId(id)) return s.fail(invalid(selection))
+        readSelection(s, id => {
+          if (id === null) return s.finish(null)
           lookup(s, id, record => {
             if (!record || record.deletedAt !== null) return s.fail({ code: 'INVALID_STATE', id })
             s.finish(id)
@@ -110,8 +136,7 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
     moveToTrash(id, expected) {
       return change<CharacterRecord>(id, expected, false, both, (s, old) => {
         const settings = s.store('settings')
-        s.read(settings.get(selection), active => {
-          if (active !== undefined && !validId(active)) return s.fail(invalid(selection))
+        readSelection(s, active => {
           if (active === id) settings.delete(selection)
           const now = new Date().toISOString()
           write(s, { ...old, updatedAt: now, deletedAt: now, revision: expected + 1 })
@@ -123,7 +148,14 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
         write(s, { ...old, deletedAt: null, updatedAt: new Date().toISOString(), revision: expected + 1 }))
     },
     deletePermanently(id, expected) {
-      return change<void>(id, expected, true, ['characters'], s => { s.store('characters').delete(id) })
+      return change<void>(id, expected, true, both, s => {
+        const settings = s.store('settings')
+        s.read(settings.openCursor(retired(id)), mark => {
+          if (mark) return s.fail(malformed('retiredCharacterId'))
+          settings.add(true, retired(id))
+          s.store('characters').delete(id)
+        })
+      })
     },
   }
 }

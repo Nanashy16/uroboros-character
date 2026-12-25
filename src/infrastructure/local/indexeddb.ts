@@ -4,21 +4,40 @@ const storage = (cause: unknown): RepositoryError => ({ code: 'STORAGE_ERROR', c
 
 function open(name: string): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(name, 1)
-    let blocked = false
-    request.onblocked = () => {
-      blocked = true
-      reject(new Error('Actualización bloqueada por otra conexión'))
+    const request = indexedDB.open(name, 2)
+    let abandoned = false
+    const timeout = setTimeout(() => abandon(new Error('Tiempo de apertura agotado')), 10000)
+    function abandon(cause: unknown) {
+      abandoned = true
+      clearTimeout(timeout)
+      reject(cause)
     }
-    request.onupgradeneeded = () => {
-      if (blocked) return request.transaction?.abort()
-      request.result.createObjectStore('characters', { keyPath: 'character.id' })
-      request.result.createObjectStore('settings')
-    }
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => {
+    request.onblocked = () => abandon(new Error('Actualización bloqueada por otra conexión'))
+    request.onupgradeneeded = event => {
+      const tx = request.transaction!
+      if (abandoned) return tx.abort()
       const db = request.result
-      if (blocked) return db.close()
+      if (event.oldVersion === 0) {
+        db.createObjectStore('characters', { keyPath: 'character.id' })
+        db.createObjectStore('settings')
+      }
+      // V2 impide reabrir con el cliente V1. Los datos no se reescriben.
+      try {
+        const characters = tx.objectStore('characters')
+        const settings = tx.objectStore('settings')
+        if (characters.keyPath !== 'character.id' || settings.keyPath !== null ||
+            characters.autoIncrement || settings.autoIncrement || db.objectStoreNames.length !== 2)
+          throw new Error('Esquema físico incompatible')
+      } catch (cause) {
+        tx.abort()
+        abandon(cause)
+      }
+    }
+    request.onerror = () => abandon(request.error)
+    request.onsuccess = () => {
+      clearTimeout(timeout)
+      const db = request.result
+      if (abandoned) return db.close()
       db.onversionchange = () => db.close()
       resolve(db)
     }
@@ -48,6 +67,11 @@ export async function run<T>(name: string, stores: string[], mode: IDBTransactio
       tx.onabort = () => reject(failure ?? storage(tx.error))
       tx.onerror = event => {
         failure ??= storage((event.target as IDBRequest).error)
+        // No depender de que el evento conserve su acción predeterminada.
+        if (event.cancelable) {
+          event.preventDefault()
+          try { tx.abort() } catch { /* ya abortada */ }
+        }
       }
       function fail(error: RepositoryError) {
         failure ??= error
