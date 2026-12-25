@@ -1,4 +1,4 @@
-import { useReducer, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import '../styles/App.css'
 
@@ -7,10 +7,16 @@ import CharacterPage from '../pages/CharacterPage'
 import AbilitiesPage from '../pages/AbilitiesPage'
 import EquipmentPage from '../pages/EquipmentPage'
 
-import { createCharacter } from '../domain/uroboros/character'
+import { createSession } from '../application/session'
 import { wololo } from '../fixtures/wololo'
 
-import { characterReducer } from '../features/character/character-reducer'
+import { loadSession, saveSession } from '../infrastructure/local/character-repository'
+
+const labels = {
+  loading: 'Cargando…', pending: 'Cambios pendientes', saving: 'Guardando…',
+  saved: 'Guardado', error: 'Error de almacenamiento',
+  conflict: 'Conflicto de sesión', empty: 'Sin personaje seleccionado',
+}
 
 type AppPage =
   | 'play'
@@ -19,11 +25,44 @@ type AppPage =
   | 'abilities'
 
 function App() {
-  const [character, dispatch] = useReducer(characterReducer, wololo, createCharacter)
+  const [session] = useState(() => createSession(
+    () => loadSession(() => ({ ...structuredClone(wololo), id: crypto.randomUUID() })),
+    saveSession,
+  ))
+  const { character, status } = useSyncExternalStore(session.subscribe, session.snapshot)
+  const { dispatch } = session
+  useEffect(() => {
+    void session.start()
+    const hide = () => { void session.flush() }
+    const visibility = () => { if (document.hidden) hide() }
+    const warn = (event: BeforeUnloadEvent) => {
+      if (session.hasChanges()) {
+        hide()
+        event.preventDefault()
+        event.returnValue = true
+      }
+    }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('beforeunload', warn)
+      hide()
+    }
+  }, [session])
 
   const [currentPage, setCurrentPage] =
     useState<AppPage>('play')
 
+  const retry = <button type="button" onClick={session.retry}>Reintentar</button>
+  if (!character) return (
+    <main className="app" role="status">
+      {labels[status]} {status === 'error' && retry}
+    </main>
+  )
+  const blocked = status === 'error' || status === 'conflict'
   return (
     <div className="app">
       <header className="app-header">
@@ -33,9 +72,14 @@ function App() {
 
         <p className="character-name">
           {character.identity.name}
+          <small className="save-status" role="status">{labels[status]}</small>
         </p>
       </header>
 
+      {blocked && <div role="alert">
+        Edición pausada. Los cambios siguen en esta pestaña y se perderán al recargar.
+        {status === 'error' ? retry : ' Otra sesión cambió la ficha o la selección. Anota tus cambios antes de recargar.'}
+      </div>}
       <div className="app-body">
         <aside className="sidebar">
           <nav
@@ -98,7 +142,7 @@ function App() {
           </nav>
         </aside>
 
-        <main className="main-content">
+        <main className="main-content" inert={blocked}>
           {currentPage === 'play' && (
             <PlayPage
               character={character}

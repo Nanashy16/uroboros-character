@@ -159,3 +159,56 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
     },
   }
 }
+
+// El marcador solo nace en una base nueva. Una base V2 antigua vacía
+// sin marcador nunca constituye prueba de primera instalación.
+export function loadSession(seed: () => CharacterRecord['character'], name = 'uroboros-character') {
+  return run<CharacterRecord | null>(name, both, 'readwrite', s => {
+    const settings = s.store('settings')
+    readSelection(s, id => {
+      if (id !== null) return lookup(s, id, record => {
+        if (!record || record.deletedAt !== null || record.character.id !== id)
+          return s.fail({ code: 'INVALID_STATE', id })
+        s.finish(record)
+      })
+      s.read(settings.get('firstInstall'), mark => {
+        if (mark === undefined || mark === 'done') return s.finish(null)
+        if (mark !== 'pending') return s.fail(malformed('firstInstall'))
+        s.read(settings.count(), keys => {
+          if (keys !== 1) return s.finish(null)
+          s.read(s.store('characters').count(), count => {
+            if (count) return s.finish(null)
+            const character = seed()
+            const now = new Date().toISOString()
+            const record = { schemaVersion: CHARACTER_SCHEMA_VERSION, character,
+              revision: 1, createdAt: now, updatedAt: now, deletedAt: null }
+            const result = validateCharacterRecord(record)
+            if (!result.valid) return s.fail({ code: 'INVALID_DATA', errors: result.errors })
+            s.store('characters').add(record)
+            settings.add(character.id, selection)
+            settings.put('done', 'firstInstall')
+            s.finish(result.value)
+          })
+        })
+      })
+    })
+  }, true)
+}
+
+// Comprobar la selección dentro de la misma transacción evita que otra
+// pestaña la cambie entre la comprobación y la escritura.
+export function saveSession(character: CharacterRecord['character'], expected: number,
+  name = 'uroboros-character') {
+  const snapshot = structuredClone(character)
+  const id = snapshot.id
+  return run<CharacterRecord>(name, both, 'readwrite', s => readSelection(s, active => {
+    if (active !== id) return s.fail({ code: 'INVALID_STATE', id })
+    lookup(s, id, old => {
+      if (!old || old.deletedAt !== null || old.character.id !== id)
+        return s.fail({ code: 'INVALID_STATE', id })
+      if (old.revision !== expected)
+        return s.fail({ code: 'REVISION_CONFLICT', id, expected, actual: old.revision })
+      write(s, { ...old, character: snapshot, revision: expected + 1, updatedAt: new Date().toISOString() })
+    })
+  }))
+}

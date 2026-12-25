@@ -32,3 +32,16 @@ Durante el desarrollo del MVP, el coste adicional de infraestructura debe manten
 - DT-02.10. Una apertura abandonada no puede iniciar escrituras tardías. Las operaciones solo confirman éxito al completar la transacción.
 
 La fusión permanece pendiente de una nueva auditoría independiente y autorización expresa.
+
+## F03-T03 · Autorización del propietario (25-12-2026)
+
+1. DT-03.1. Copia independiente de Wololo con UUID nuevo solo en primera instalación acreditada. No regenerar eliminados.
+2. DT-03.2. Guardado tras 500 ms de pausa, objetivo de 2 s durante edición continua y cola serializada.
+3. DT-03.3. Indicadores de carga, pendiente, guardando, guardado, error y conflicto.
+4. DT-03.4. Bloquear sesiones obsoletas sin sobrescribir ni descartar cambios en memoria.
+5. DT-03.5. Gestor de sesión independiente de React.
+6. DT-03.6. Marca en settings y creación, selección y confirmación atómicas en IndexedDB V2.
+7. DT-03.7. Aislar sesión, identidad y revisión en cada escritura.
+8. DT-03.8. Intentar guardar en segundo plano, sin garantizar persistencia ante terminación forzada.
+
+Implementación autorizada. Fusión y cierre pendientes de autorización posterior.
