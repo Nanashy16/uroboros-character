@@ -210,12 +210,10 @@ test('Producción, cierre sin aceptar y error de lectura', {timeout:90000}, asyn
     }throw Error(document.body.innerText)})()`)
     assert.equal(await q("document.querySelectorAll('button').length"),0)
     await dimensions(q,'main.session-panel')
-    await q.command('Page.addScriptToEvaluateOnNewDocument',{source:
-      "IDBFactory.prototype.open=()=>{throw new Error('almacenamiento no disponible')}"})
-    await q.command('Page.reload')
-    await new Promise(r=>setTimeout(r,800))
-    await q(waitFor('main button'))
-    assert.equal(await q("document.querySelector('main button').textContent"),'Reintentar')
-    await dimensions(q,'main button')
+    await p(`IDBFactory.prototype.open=()=>{throw new Error('almacenamiento no disponible')}
+      window.dispatchEvent(new Event('pageshow'))`)
+    await p(waitFor('[role=alert] button'))
+    assert.equal(await p("document.querySelector('[role=alert] button').textContent"),'Reintentar')
+    await dimensions(p,'[role=alert] button')
   },bin)
 })
