@@ -98,6 +98,8 @@ export const cases = {
     const pending = repo.save(input,null)
     function mutate(obj) {
       obj.identity.name = 'CAMBIO'
+      obj.equipment.mainHand.damage = 'CAMBIO'
+      obj.equipment.armor[0].durability = 0
       obj.inventory.length = 0
       obj.racialTraits[0].name = 'CAMBIO'
       obj.ruleModifiers.penalty = 123
@@ -185,10 +187,13 @@ export const cases = {
     const record = await factory(crypto.randomUUID()).save(input,null)
     const db = await legacy(name,record)
     db.close()
+    const trashed = {...record,character:{...input,id:'old'},revision:7,deletedAt:record.updatedAt}
+    await raw(name,c => { c.put(trashed) })
     const before = await snapshot(name)
     equal(await repo.getById(id),record)
     equal(await repo.getActiveCharacterId(),id)
     equal(await snapshot(name),before)
+    equal(await repo.list('trash'),[trashed])
     const upgraded = await open(name)
     equal(upgraded.version,2)
     upgraded.close()
@@ -204,6 +209,27 @@ export const cases = {
     await rejects(repo.list(),'STORAGE_ERROR')
     ;(await open(name,1)).close()
     equal(await snapshot(name),before)
+  },
+  async versionChange({repo,name,input}) {
+    // Mantener una conexión del adaptador abierta tras complete para aislar
+    // el cierre por versionchange del cierre normal de finally.
+    const close = IDBDatabase.prototype.close
+    let retained
+    IDBDatabase.prototype.close = function() { retained = this }
+    try { await repo.save(input,null) }
+    finally { IDBDatabase.prototype.close = close }
+    check(retained?.name === name,'conexión de la operación')
+    let changed = false
+    retained.addEventListener('versionchange', () => { changed = true })
+    try {
+      await new Promise((resolve,reject) => {
+        const upgrade = indexedDB.open(name,3)
+        upgrade.onblocked = () => reject(Error('versionchange no liberó la conexión'))
+        upgrade.onerror = () => reject(upgrade.error)
+        upgrade.onsuccess = () => { upgrade.result.close(); resolve() }
+      })
+      check(changed,'falta versionchange')
+    } finally { retained.close() }
   },
   async blocked({repo,name,input,id}) {
     const record = await factory(crypto.randomUUID()).save(input,null)

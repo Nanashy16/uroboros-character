@@ -55,7 +55,7 @@ test('B-01 Chrome real · escenarios aislados', {timeout:180000}, async t => {
   await session(dir,async tab => {
     const page = await tab(url)
     for (const key of ['lifecycle','retirement','copies','corruption','selection','overflow',
-      'rollback','migration','failedMigration','blocked','queued']) {
+      'rollback','migration','failedMigration','versionChange','blocked','queued']) {
       await t.test(key, () => page(`import('/scenarios.mjs').then(m=>m.run('${key}',${input}))`))
     }
 
