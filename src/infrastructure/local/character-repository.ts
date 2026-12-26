@@ -1,3 +1,4 @@
+import type { CreationOrigin, CreationPort } from '../../application/creation/transition'
 import type { CharacterRepository } from '../../application/persistence/character-repository'
 import { CHARACTER_SCHEMA_VERSION, type CharacterRecord } from '../../application/persistence/character-record.ts'
 import type { RepositoryError } from '../../application/persistence/repository-errors'
@@ -36,7 +37,7 @@ function lookup<T>(s: Session<T>, id: string, next: (record: CharacterRecord | n
   })
 }
 
-function write(s: Session<CharacterRecord>, record: CharacterRecord, create = false) {
+function write(s: Session<CharacterRecord>, record: CharacterRecord, create = false, after?: () => void) {
   const parsed = validateCharacterRecord(record)
   if (parsed.valid === false) return s.fail({ code: 'INVALID_DATA', errors: parsed.errors })
   const store = s.store('characters')
@@ -47,7 +48,36 @@ function write(s: Session<CharacterRecord>, record: CharacterRecord, create = fa
         s.fail({ code: 'DUPLICATE_ID', id: record.character.id })
     }
   } else store.put(record)
+  after?.()
   s.finish(record)
+}
+
+function snapshotOf(input: CharacterRecord['character']) {
+  let parsed
+  try { parsed = validateCharacter(input) }
+  catch { throw malformed('character') }
+  if (parsed.valid === false) throw { code: 'INVALID_DATA', errors: parsed.errors } satisfies RepositoryError
+  let character
+  try { character = structuredClone(parsed.value) }
+  catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'DataCloneError') throw malformed('character')
+    throw { code: 'STORAGE_ERROR', cause } satisfies RepositoryError
+  }
+  return character
+}
+
+function insert(s: Session<CharacterRecord>, character: CharacterRecord['character'], after?: () => void) {
+  const id = character.id
+  s.read(s.store('settings').openCursor(retired(id)), mark => {
+    if (mark && mark.value !== true) return s.fail(malformed('retiredCharacterId'))
+    lookup(s, id, existing => {
+      if (existing || mark) return s.fail({ code: 'DUPLICATE_ID', id })
+      const now = new Date().toISOString()
+      const record = { schemaVersion: CHARACTER_SCHEMA_VERSION, character, revision: 1,
+        createdAt: now, updatedAt: now, deletedAt: null }
+      write(s, record, true, after)
+    })
+  })
 }
 
 export function createIndexedDbCharacterRepository(name = 'uroboros-character'): CharacterRepository {
@@ -88,25 +118,8 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
       return run<CharacterRecord | null>(name, ['characters'], 'readonly', s => lookup(s, id, s.finish))
     },
     async save(input, expected) {
-      let parsed
-      try { parsed = validateCharacter(input) }
-      catch { throw malformed('character') }
-      if (parsed.valid === false) throw { code: 'INVALID_DATA', errors: parsed.errors } satisfies RepositoryError
-      let character
-      try { character = structuredClone(parsed.value) }
-      catch (cause) {
-        if (cause instanceof DOMException && cause.name === 'DataCloneError') throw malformed('character')
-        throw { code: 'STORAGE_ERROR', cause } satisfies RepositoryError
-      }
-      if (expected === null) return run<CharacterRecord>(name, both, 'readwrite', s => {
-        const id = character.id
-        s.read(s.store('settings').openCursor(retired(id)), mark => {
-          if (mark) return s.fail(mark.value === true ? { code: 'DUPLICATE_ID', id } : malformed('retiredCharacterId'))
-          const now = new Date().toISOString()
-          write(s, { schemaVersion: CHARACTER_SCHEMA_VERSION, character, revision: 1,
-            createdAt: now, updatedAt: now, deletedAt: null }, true)
-        })
-      })
+      const character = snapshotOf(input)
+      if (expected === null) return run<CharacterRecord>(name, both, 'readwrite', s => insert(s, character))
       return change<CharacterRecord>(character.id, expected, false, ['characters'], (s, old) =>
         write(s, { ...old, character, revision: expected + 1, updatedAt: new Date().toISOString() }))
     },
@@ -239,4 +252,66 @@ export function selectSession(source: CharacterRecord | undefined, target: strin
       select()
     })
   }))
+}
+
+function verifyOrigin(s: Session<CharacterRecord>, source: CreationOrigin, next: () => void) {
+  readSelection(s, active => {
+    if (source.kind === 'empty' || source.kind === 'first') {
+      if (active !== null) return s.fail({ code: 'INVALID_STATE', id: active })
+      return next()
+    }
+    if (!('id' in source) || !validId(source.id)) return s.fail(malformed('origin'))
+    const id = source.id
+    if (active !== id) return s.fail({ code: 'INVALID_STATE', id })
+    lookup(s, id, original => {
+      if (original && original.character.id !== id) return s.fail(malformed('origin'))
+      if (source.kind === 'orphan' && (!original || original.deletedAt !== null)) return next()
+      if (!original) return s.fail({ code: 'NOT_FOUND', id })
+      if (source.kind !== 'selected' || original.deletedAt !== null) return s.fail({ code: 'INVALID_STATE', id })
+      if (source.revision !== original.revision) return s.fail({
+        code: 'REVISION_CONFLICT', id, expected: source.revision, actual: original.revision,
+      })
+      next()
+    })
+  })
+}
+
+export async function createAndSelectSession(origin: CreationOrigin, input: CharacterRecord['character'],
+  name = 'uroboros-character') {
+  const character = snapshotOf(input)
+  const source = { ...origin }
+  return run<CharacterRecord>(name, both, 'readwrite', s => {
+    const settings = s.store('settings')
+    const invalidState = () => s.fail({ code: 'INVALID_STATE', id: character.id })
+    const create = () => insert(s, character, () => {
+      settings.put(character.id, selection)
+      if (source.kind === 'first') settings.put('done', 'firstInstall')
+    })
+    verifyOrigin(s, source, () => s.read(settings.openCursor('firstInstall'), mark => {
+      if (mark && mark.value !== 'pending' && mark.value !== 'done') return s.fail(malformed('firstInstall'))
+      if (source.kind !== 'first') return mark?.value === 'pending' ? invalidState() : create()
+      if (mark?.value !== 'pending') return invalidState()
+      s.read(settings.count(), keys => {
+        if (keys !== 1) return invalidState()
+        s.read(s.store('characters').count(), count => count ? invalidState() : create())
+      })
+    }))
+  })
+}
+
+export function localCreation(name = 'uroboros-character'): CreationPort {
+  return {
+    async commit(origin, character) {
+      try { return await createAndSelectSession(origin, character, name) }
+      catch (error) {
+        // run rechaza al fallar la apertura o en onabort, nunca por perder una respuesta.
+        if (error && typeof error === 'object' && 'code' in error) return error as RepositoryError
+        throw error
+      }
+    },
+    inspect(id) {
+      return run(name, both, 'readonly', s => readSelection(s, active =>
+        lookup(s, id, record => s.finish({ active, record }))))
+    },
+  }
 }
