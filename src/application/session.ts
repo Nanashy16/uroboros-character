@@ -1,3 +1,7 @@
+import { buildCharacterFromDraft } from './creation/build.ts'
+import type { CharacterDraft } from './creation/draft'
+import type { CreationOrigin, CreationPort, CreationResult } from './creation/transition'
+import { validateCharacterRecord } from './persistence/validation/validate-record.ts'
 import type { RepositoryError } from './persistence/repository-errors'
 import type { CharacterRecord } from './persistence/character-record'
 import type { CharacterAction } from '../features/character/character-actions'
@@ -20,6 +24,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   save: (character: Character, revision: number) => Promise<CharacterRecord>) {
   let state: State = { status: 'loading' }
   let confirmed: CharacterRecord | undefined
+  let orphan: string | undefined
   let started = false
   let locked = false
   let closing = false
@@ -57,6 +62,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     checkAfterSave = false
     retryMode = mode
     const code = (error as {code?: Code} | null)?.code ?? 'STORAGE_ERROR'
+    if (!confirmed) orphan = code === 'INVALID_STATE' ? (error as {id?: string}).id : undefined
     const conflict = confirmed && ['REVISION_CONFLICT','INVALID_STATE','NOT_FOUND'].includes(code)
     publish(conflict ? 'conflict' : 'error', state.character, code)
   }
@@ -83,6 +89,9 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         }
       }
       cancelTimers()
+      // Una revisión adoptada desde otra lectura invalida los intentos capturados.
+      if (confirmed && result && result !== 'new' && confirmed.revision !== result.revision) generation++
+      orphan = undefined
       if (!result || result === 'new') return publish(result === 'new' ? 'new' : 'empty')
       confirmed = result
       publish('saved', result.character)
@@ -210,13 +219,12 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       if (closing || generation !== epoch || confirmed?.character.id !== origin ||
           (!confirmed && !recovery && state.status !== 'empty')) return false
       const record = await commit(confirmed, target)
+      if (closing) return false
       if (record.character.id !== target || record.deletedAt !== null) {
         fail({code:'INVALID_STATE'}, 'resume')
         return false
       }
-      generation++
-      confirmed = record
-      publish('saved', record.character)
+      adopt(record)
       return true
     } catch (error) {
       const issue = error as Partial<RepositoryError>
@@ -227,7 +235,71 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     } finally { release() }
   }
 
-  function adopt(record: CharacterRecord | null) {
+  function creationOrigin(): CreationOrigin | undefined {
+    if (confirmed && !blocked())
+      return { kind: 'selected', id: confirmed.character.id, revision: confirmed.revision }
+    if (confirmed) return
+    if (orphan && (state.status === 'empty' || state.code === 'INVALID_STATE'))
+      return { kind: 'orphan', id: orphan }
+    if (state.status === 'new') return { kind: 'first' }
+    if (state.status === 'empty') return { kind: 'empty' }
+  }
+
+  // Capturar al abrir el intento. Solo puede avanzar la revisión por guardados propios.
+  function creator(id: string, port: CreationPort) {
+    const epoch = generation
+    // resume conserva el origen visible. La lectura bloquea la confirmación,
+    // pero no la captura. Al terminar se vuelven a comprobar generación y origen.
+    const captured = locked ? undefined : creationOrigin()
+    const identity = (origin?: CreationOrigin) => origin && 'id' in origin ? origin.id : undefined
+    const current = (origin?: CreationOrigin) => epoch === generation && origin && captured &&
+      origin.kind === captured.kind && identity(origin) === identity(captured)
+    return async (draft: CharacterDraft): Promise<CreationResult> => {
+      if (locked || closing || closed || !current(creationOrigin()) || (operation && !sending))
+        return { status: 'blocked', id }
+      const built = buildCharacterFromDraft(draft, id)
+      if (!built.ok) return { status: 'invalid', id, issues: built.issues }
+      locked = true
+      try {
+        if (captured?.kind !== 'orphan' && !await drain()) return { status: 'drain', id }
+        if (closing) return { status: 'closed', id }
+        const origin = creationOrigin()
+        if (!origin || !current(origin)) return { status: 'blocked', id }
+
+        const matches = (record: CharacterRecord | null) => record !== null &&
+          validateCharacterRecord(record).valid && record.revision === 1 && record.deletedAt === null &&
+          record.createdAt === record.updatedAt && same(record.character, built.character)
+        let result
+        try { result = await port.commit(origin, structuredClone(built.character)) }
+        catch { /* respuesta perdida, comprobar sin repetir la inserción */ }
+        if (closing || generation !== epoch) return { status: 'closed', id }
+        if (result && 'code' in result) {
+          if (['INVALID_STATE', 'REVISION_CONFLICT', 'NOT_FOUND'].includes(result.code)) {
+            fail({ code: result.code }, 'resume')
+          }
+          return { status: 'aborted', id, error: result }
+        }
+        if (result && matches(result)) {
+          adopt(structuredClone(result))
+          return { status: 'created', id }
+        }
+
+        // Ni siquiera la igualdad del contenido demuestra la autoría sin un recibo persistente.
+        let matchingSelection = null
+        try {
+          const observed = await port.inspect(id)
+          matchingSelection = observed.active === id && matches(observed.record)
+        } catch { /* tampoco hay evidencia de lectura */ }
+        if (closing || generation !== epoch) return { status: 'closed', id }
+        generation++
+        fail({ code: 'INVALID_STATE' }, 'recover')
+        return { status: 'uncertain', id, matchingSelection }
+      } finally { release() }
+    }
+  }
+
+  function adopt(record: CharacterRecord | null, missing?: string) {
+    orphan = missing
     cancelTimers()
     generation++
     confirmed = record ?? undefined
@@ -242,13 +314,20 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     publish('loading')
     try {
       const record = await load(false)
-      if (record === 'new') throw {code:'INVALID_STATE'}
+      if (closing) return
+      if (record === 'new') {
+        if (confirmed) throw {code:'INVALID_STATE'}
+        orphan = undefined
+        generation++
+        publish('new')
+        return
+      }
       adopt(record)
     } catch (error) {
       // La autorización solo se consume al resolver la lectura. Un fallo de
       // almacenamiento conserva el borrador y reintenta esta misma operación.
       if ((error as RepositoryError)?.code === 'INVALID_STATE' && (discard || !changed()))
-        adopt(null)
+        adopt(null, (error as {id?: string}).id)
       else fail(error, discard ? 'discard' : 'recover')
     } finally { release() }
   }
@@ -260,11 +339,11 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       started = true
       return read('start')
     },
-    accept: () => state.status === 'new' && read('accept'),
+    accept: () => !locked && !closing && state.status === 'new' && read('accept'),
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover,
+    dispose, select, recover, creator,
     selector(commit: Parameters<typeof select>[1]) {
       const epoch = generation
       const origin = confirmed?.character.id
