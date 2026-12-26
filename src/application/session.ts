@@ -21,6 +21,10 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   let state: State = { status: 'loading' }
   let confirmed: CharacterRecord | undefined
   let started = false
+  let locked = false
+  let closing = false
+  let revalidate = false
+  let wake: (() => void) | undefined
   let closed = false
   let serial = 0
   let operation = 0
@@ -36,6 +40,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
 
   function publish(status: State['status'], character = state.character, code?: Code) {
     state = { status, character, code }
+    wake?.()
     listeners.forEach(fn => fn())
   }
 
@@ -88,6 +93,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   }
 
   function resume() {
+    if (locked) { revalidate = true; return }
     if (!started || closed || blocked()) return
     if (sending) checkAfterSave = true
     else return read('resume')
@@ -130,7 +136,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   }
 
   function dispatch(action: CharacterAction) {
-    if (closed || !state.character || blocked()) return
+    if (locked || closing || closed || !state.character || blocked()) return
     const next = characterReducer(state.character, action)
     if (same(next, state.character)) return
     if (same(next, sending ?? confirmed?.character)) {
@@ -144,10 +150,93 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   }
 
   function retry() {
-    if (closed || state.code !== 'STORAGE_ERROR' || operation) return
+    if (locked || closed || state.code !== 'STORAGE_ERROR' || operation) return
     if (retryMode !== 'save') return read(retryMode)
     publish(changed() ? 'pending' : 'saved')
     return flush()
+  }
+
+  // Un único consumidor espera publicaciones reales de read/flush. Mientras
+  // tanto no puede entrar ninguna edición ni comenzar una segunda transición.
+  async function drain() {
+    cancelTimers()
+    while (operation || (changed() && !blocked())) {
+      if (operation) {
+        await new Promise<void>(resolve => { wake = resolve })
+        wake = undefined
+      } else await flush()
+    }
+    return !changed() && !sending && !blocked()
+  }
+
+  function release() {
+    locked = false
+    if (closing) return void dispose()
+    if (revalidate) {
+      revalidate = false
+      void resume()
+    }
+  }
+
+  async function dispose() {
+    closing = true
+    listeners.clear()
+    if (locked) return
+    if (confirmed && (operation || changed())) {
+      locked = true
+      await drain()
+      locked = false
+      if (changed()) return
+    }
+    closed = true
+    operation = 0
+    cancelTimers()
+  }
+
+  async function select(target: string,
+    commit: (source: CharacterRecord | undefined, id: string) => Promise<CharacterRecord>) {
+    if (locked || closed || closing) return false
+    if (confirmed?.character.id === target) return true
+    const recovery = !confirmed && state.code === 'INVALID_STATE'
+    if (!confirmed && !recovery && state.status !== 'empty') return false
+    locked = true
+    try {
+      if (!recovery && !await drain()) return false
+      const record = await commit(confirmed, target)
+      if (record.character.id !== target || record.deletedAt !== null) {
+        fail({code:'INVALID_STATE'}, 'resume')
+        return false
+      }
+      confirmed = record
+      publish('saved', record.character)
+      return true
+    } catch (error) {
+      const issue = error as Partial<RepositoryError>
+      if (issue?.code === 'REVISION_CONFLICT' ||
+          (issue?.code === 'INVALID_STATE' && issue.id === confirmed?.character.id))
+        fail(error, 'resume')
+      throw error
+    } finally { release() }
+  }
+
+  // Solo la acción explícita de recuperación puede adoptar otra identidad.
+  async function recover(discard = false) {
+    if (locked || closed || closing || operation || (changed() && !discard)) return
+    locked = true
+    try {
+      const record = await load(false)
+      if (record === 'new') return
+      cancelTimers()
+      confirmed = record ?? undefined
+      state = record ? {status:'saved', character:record.character} : {status:'empty'}
+      listeners.forEach(fn => fn())
+    } catch (error) {
+      if (!changed() && (error as RepositoryError)?.code === 'INVALID_STATE') {
+        confirmed = undefined
+        state = {status:'empty'}
+        listeners.forEach(fn => fn())
+      } else fail(error, 'resume')
+    } finally { release() }
   }
 
   return {
@@ -159,14 +248,9 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     },
     accept: () => state.status === 'new' && read('accept'),
     reload: (discard: boolean) => {
-      if (state.status === 'conflict' && (!changed() || discard)) return read('reload')
+      if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose() {
-      closed = true
-      operation = 0
-      cancelTimers()
-      listeners.clear()
-    },
+    dispose, select, recover,
     dispatch, retry, flush, resume, hasChanges: () => changed() || !!sending,
     snapshot: () => state,
     subscribe(fn: () => void) {

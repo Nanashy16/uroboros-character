@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from 'react'
+import { ordered } from '../application/selection'
+import type { CharacterRecord } from '../application/persistence/character-record'
+import type { RepositoryError } from '../application/persistence/repository-errors'
+import { createIndexedDbCharacterRepository } from '../infrastructure/local/character-repository'
+
+const repository = createIndexedDbCharacterRepository()
+
+function message(error: unknown) {
+  switch ((error as RepositoryError)?.code) {
+    case 'INVALID_DATA': return 'Hay datos dañados. Se conservan sin reparar.'
+    case 'NOT_FOUND': return 'El personaje ya no existe.'
+    case 'INVALID_STATE': return 'La selección ha cambiado o la ficha ya no está disponible.'
+    case 'REVISION_CONFLICT': return 'Otra sesión ha modificado la ficha.'
+    default: return 'No se pudo acceder al almacenamiento local.'
+  }
+}
+
+type Props = {
+  active?: string
+  close?: () => void
+  choose: (id: string) => Promise<boolean>
+  refresh: () => void
+}
+
+export default function Selector({active, close, choose, refresh}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const lock = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
+  const [rows, setRows] = useState<CharacterRecord[]>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const node = dialog.current
+    node?.showModal()
+    return () => node?.close()
+  }, [])
+  useEffect(() => {
+    let live = true
+    repository.list('active').then(records => {
+      if (live) setRows(ordered(records, active))
+    }, reason => {
+      if (live) setError(message(reason))
+    })
+    return () => { live = false }
+  }, [active, version])
+
+  async function pick(id: string) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    try {
+      if (await choose(id)) close?.()
+      else if (close) close()
+      else setError('No se pudo cambiar de ficha. Actualiza la selección.')
+    } catch (reason) {
+      setError(message(reason))
+      setRows(undefined)
+      setVersion(n => n + 1)
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+
+  const content = <>
+    <header>
+      <h2 id="selector-title">Personajes</h2>
+      {close && <button disabled={busy} onClick={close}>Cerrar</button>}
+    </header>
+    {error && <p role="alert">{error}</p>}
+    <div role="status">{busy ? 'Cambiando de personaje…' :
+      !rows && !error ? 'Consultando fichas…' :
+      rows?.length === 0 ? 'No hay personajes disponibles en este dispositivo.' : ''}</div>
+    {(error || !active) && <button disabled={busy} onClick={() => {
+      setRows(undefined)
+      setError('')
+      setVersion(n => n + 1)
+      if (!active) refresh()
+    }}>Actualizar</button>}
+    <div className="cards">
+      {rows?.map(({character:c, updatedAt}) => (
+        <button key={c.id} disabled={busy} aria-current={c.id === active}
+          onClick={() => void pick(c.id)}>
+          <strong>{c.identity.name || 'Sin nombre'}</strong>
+          <span>{c.identity.race} · Modificado el {new Date(updatedAt).toLocaleString('es-ES')}</span>
+          <small>ID · {c.id}</small>
+          <b>{c.id === active ? 'Activo · Volver' : 'Seleccionar'}</b>
+        </button>
+      ))}
+    </div>
+  </>
+  return close ? <dialog className="selector" ref={dialog} aria-labelledby="selector-title"
+    onCancel={event => { event.preventDefault(); if (!lock.current) close() }}>{content}</dialog>
+    : <section className="selector" aria-labelledby="selector-title">{content}</section>
+}

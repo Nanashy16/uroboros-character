@@ -213,3 +213,30 @@ export function saveSession(character: CharacterRecord['character'], expected: n
     })
   }))
 }
+
+// El resultado se entrega en tx.oncomplete, junto con la selección confirmada.
+export function selectSession(source: CharacterRecord | undefined, target: string,
+  name = 'uroboros-character') {
+  return run<CharacterRecord>(name, both, 'readwrite', s => readSelection(s, active => {
+    const select = () => lookup(s, target, record => {
+      if (!record) return s.fail({ code: 'NOT_FOUND', id: target })
+      if (record.deletedAt !== null || record.character.id !== target)
+        return s.fail({ code: 'INVALID_STATE', id: target })
+      s.store('settings').put(target, selection)
+      s.finish(record)
+    })
+    if (!source && active === null) return select()
+    if (active === null || (source && source.character.id !== active))
+      return s.fail({ code: 'INVALID_STATE', id: source?.character.id ?? target })
+    lookup(s, active, original => {
+      // Sin sesión solo se puede sustituir una referencia huérfana o en papelera.
+      if (!source && (!original || original.deletedAt !== null)) return select()
+      if (!source || !original || original.deletedAt !== null)
+        return s.fail({ code: 'INVALID_STATE', id: active })
+      if (original.revision !== source.revision)
+        return s.fail({ code: 'REVISION_CONFLICT', id: active,
+          expected: source.revision, actual: original.revision })
+      select()
+    })
+  }))
+}
