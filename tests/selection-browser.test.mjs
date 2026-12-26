@@ -291,14 +291,19 @@ test('A-04/A-05 · carga, errores, foco, teclado y selector integrado', {timeout
     await layout(p,'error de listado')
     await p("IDBFactory.prototype.open=originalOpen;document.querySelector('dialog > button').click()")
     await wait(p,"document.querySelectorAll('.cards button').length===3")
-    await p(failOpen+';'+chooseCard('Beta'))
+    await p(failOpen.replace("throw Error", "IDBFactory.prototype.open=originalOpen;throw Error")+';'+chooseCard('Beta'))
     await wait(p,"document.querySelector('dialog [role=alert]')")
+    await wait(p,"document.querySelectorAll('dialog .cards button').length===3")
     await layout(p,'error de selección')
     await p("IDBFactory.prototype.open=originalOpen;document.querySelector('dialog header button').click()")
     await shown(p,'Wololo')
     await openList(p)
     const key=async(key,code)=>{
-      for(const type of ['keyDown','keyUp'])await p.command('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code})
+      // Chromium genera la activación del botón al recibir el carácter de Enter.
+      for(const type of ['keyDown','keyUp'])await p.command('Input.dispatchKeyEvent',{
+        type,key,code:key,windowsVirtualKeyCode:code,
+        ...(type==='keyDown' && key==='Enter'?{text:'\r',unmodifiedText:'\r'}:{})
+      })
     }
     await key('Tab',9)
     assert.equal(await p("document.activeElement.getAttribute('aria-current')"),'true')

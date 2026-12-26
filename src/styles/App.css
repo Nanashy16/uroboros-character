@@ -1604,3 +1604,8 @@
 .selector strong { font-size: 1.12rem; }
 .selector small { color: #cdc8be; }
 .selector b { color: #e5cb8e; }
+
+/* Evita que una alerta larga deje la lista sin zona de desplazamiento. */
+.selector > :not(.cards) { flex-shrink: 0; }
+.selector .cards:has(button) { min-height: min(10rem, 55dvh); }
+.selector .cards button { min-height: min-content; }
