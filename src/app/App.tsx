@@ -10,7 +10,8 @@ import EquipmentPage from '../pages/EquipmentPage'
 import { createSession } from '../application/session'
 import { wololo } from '../fixtures/wololo'
 
-import { loadSession, saveSession } from '../infrastructure/local/character-repository'
+import Selector from './Selector'
+import { loadSession, saveSession, selectSession } from '../infrastructure/local/character-repository'
 
 const errors = {
   INVALID_DATA: 'Los datos no son válidos. Se han conservado sin reparar.',
@@ -38,10 +39,17 @@ function App() {
     accept => loadSession(accept ? () => ({ ...structuredClone(wololo), id: crypto.randomUUID() }) : undefined),
     saveSession,
   ))
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function close() {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  const choose = session.selector(selectSession)
   const generation = useRef(0)
   const [kept, setKept] = useState(false)
   const { character, status, code } = useSyncExternalStore(session.subscribe, session.snapshot)
-  const { dispatch } = session
+  const dispatch = session.forCurrentCharacter()
   useEffect(() => {
     const lifecycle = generation
     const mount = ++lifecycle.current
@@ -78,10 +86,12 @@ function App() {
     <main className="app session-panel" role="status">
       <h1>{labels[status]}</h1>
       {code && errors[code]} {retry}
+      {(status === 'empty' || code === 'INVALID_STATE') &&
+        <Selector choose={choose} refresh={() => void session.recover()} />}
       {status === 'new' && <button onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>}
     </main>
   )
-  const blocked = status === 'error' || status === 'conflict'
+  const blocked = status === 'loading' || status === 'error' || status === 'conflict'
   return (
     <div className="app">
       <header className="app-header">
@@ -90,20 +100,26 @@ function App() {
         </h1>
 
         <p className="character-name">
-          {character.identity.name}
+          <button ref={trigger} className="selector-trigger" aria-haspopup="dialog"
+            disabled={blocked} onClick={() => setOpen(true)}>
+            {character.identity.name || 'Sin nombre'} ▾
+          </button>
           <small className="save-status" role="status">{labels[status]}</small>
         </p>
       </header>
 
+      {open && !blocked && <Selector active={character.id} choose={choose}
+        close={close} />}
       {blocked && <div role="alert" className="session-panel">
-        {code && errors[code]} Edición pausada. {retry}
+        {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}
         {status === 'conflict' && <>
           <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>
           {kept && <span>Vista local conservada sin sobrescribir la ficha.</span>}
           <button onClick={() => {
             if (!session.hasChanges() || window.confirm('¿Descartar los cambios locales y recargar la ficha almacenada?')) {
               setKept(false)
-              void session.reload(true)
+              setOpen(false)
+              void session.recover(true)
             }
           }}>Recargar la versión almacenada</button>
         </>}
@@ -170,7 +186,7 @@ function App() {
           </nav>
         </aside>
 
-        <main className="main-content" inert={blocked}>
+        <main key={character.id} className="main-content" inert={blocked}>
           {currentPage === 'play' && (
             <PlayPage
               character={character}
