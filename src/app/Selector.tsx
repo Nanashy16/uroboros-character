@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ordered } from '../application/selection'
 import type { CharacterRecord } from '../application/persistence/character-record'
 import type { RepositoryError } from '../application/persistence/repository-errors'
@@ -30,7 +30,7 @@ export default function Selector({active, close, choose, refresh}: Props) {
   const [version, setVersion] = useState(0)
   const [rows, setRows] = useState<CharacterRecord[]>()
   const [error, setError] = useState('')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = dialog.current
     node?.showModal()
     return () => node?.close()
@@ -45,14 +45,19 @@ export default function Selector({active, close, choose, refresh}: Props) {
     return () => { live = false }
   }, [active, version])
 
+  function dismiss() {
+    dialog.current?.close()
+    close?.()
+  }
+
   async function pick(id: string) {
     if (lock.current) return
     lock.current = true
     setBusy(true)
     setError('')
     try {
-      if (await choose(id)) close?.()
-      else if (close) close()
+      if (await choose(id)) dismiss()
+      else if (close) dismiss()
       else setError('No se pudo cambiar de ficha. Actualiza la selección.')
     } catch (reason) {
       setError(message(reason))
@@ -67,7 +72,7 @@ export default function Selector({active, close, choose, refresh}: Props) {
   const content = <>
     <header>
       <h2 id="selector-title">Personajes</h2>
-      {close && <button disabled={busy} onClick={close}>Cerrar</button>}
+      {close && <button disabled={busy} onClick={dismiss}>Cerrar</button>}
     </header>
     {error && <p role="alert">{error}</p>}
     <div role="status">{busy ? 'Cambiando de personaje…' :
@@ -92,6 +97,6 @@ export default function Selector({active, close, choose, refresh}: Props) {
     </div>
   </>
   return close ? <dialog className="selector" ref={dialog} aria-labelledby="selector-title"
-    onCancel={event => { event.preventDefault(); if (!lock.current) close() }}>{content}</dialog>
+    onCancel={event => { event.preventDefault(); if (!lock.current) dismiss() }}>{content}</dialog>
     : <section className="selector" aria-labelledby="selector-title">{content}</section>
 }

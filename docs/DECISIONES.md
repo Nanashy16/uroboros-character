@@ -44,4 +44,206 @@ F03-T02 cerrada y fusionada mediante PR #7 en 2446978f18cf3708c2d99aaa2e09da30fe
 7. DT-03.7. Aislar sesión, identidad y revisión en cada escritura. Identidad propia por instancia y operación, incluso A-B-A.
 8. DT-03.8. Intentar guardar en segundo plano, sin garantizar persistencia ante terminación forzada. Revalidar al volver a visible o pageshow tras las escrituras propias. Incorporar revisiones externas únicamente con sesión limpia.
 
-Implementación autorizada. Fusión y cierre pendientes de autorización posterior.
+F03-T03 fusionada y cerrada mediante PR #8, commit c6e6156baf82a51dcc8b0c1ee6c1dad90e570d7b.
+
+## F03-T04 · Decisiones aprobadas por el propietario el 26/12/2026
+
+### DT-04.1 — Acceso al selector
+
+Convertir el nombre del personaje situado en la
+cabecera en un elemento interactivo accesible.
+
+Al pulsarlo se abrirá el selector de personajes.
+
+Conservar la identidad visual de la aplicación.
+
+No añadir una quinta pantalla permanente al menú
+principal.
+
+No obligar a seleccionar personaje cada vez que
+se abre la aplicación cuando existe una selección
+válida.
+
+El selector debe poder cerrarse sin modificar la
+selección cuando existe una sesión activa.
+
+### DT-04.2 — Presentación de personajes
+
+Utilizar tarjetas compactas y adaptables.
+
+Mostrar:
+
+- Nombre.
+- Raza.
+- Nivel, cuando exista en el modelo.
+- Última modificación.
+- Indicador de personaje activo.
+- Acción de selección.
+
+Utilizar exclusivamente información existente en
+el modelo y los metadatos de persistencia.
+
+Permitir que existan personajes con nombres iguales.
+Utilizar siempre su identificador real para determinar
+la identidad y selección.
+
+No modificar Character para añadir campos visuales.
+
+No incorporar retratos, creación, duplicación,
+eliminación, importación o edición de personajes.
+
+### DT-04.3 — Orden del listado
+
+Mostrar primero el personaje activo.
+
+Ordenar los restantes por updatedAt descendente.
+
+Comparar instantes temporales correctamente.
+
+Resolver empates mediante el nombre y finalmente
+mediante el identificador de personaje.
+
+Garantizar un resultado determinista.
+
+No modificar el orden ni contenido de los registros
+almacenados por el mero hecho de ordenarlos para
+su presentación.
+
+### DT-04.4 — Transición segura entre personajes
+
+Antes de cambiar de personaje:
+
+1. Impedir transiciones simultáneas incompatibles.
+
+2. Pausar temporalmente las modificaciones del
+   personaje durante la transición.
+
+3. Resolver todas las escrituras pendientes.
+
+4. Esperar las escrituras en curso y cualquier
+   modificación posterior todavía pendiente.
+
+5. Confirmar que no existen cambios locales sin
+   resolver.
+
+6. Validar el personaje de destino.
+
+7. Confirmar de manera segura la nueva selección.
+
+8. Inicializar la nueva sesión utilizando el
+   personaje y la revisión correctos.
+
+9. Sustituir la sesión anterior únicamente cuando
+   la transición pueda completarse de forma segura.
+
+10. Evitar que operaciones antiguas puedan modificar
+    la nueva sesión.
+
+11. Restablecer la edición al finalizar correctamente.
+
+No incrementar la revisión de ningún personaje
+por seleccionarlo o consultar sus datos.
+
+No perder modificaciones durante el cambio.
+
+### DT-04.5 — Política de errores
+
+Si el guardado previo falla:
+
+- Cancelar la transición.
+- Conservar la ficha actual.
+- Conservar los cambios locales.
+- Mantener la selección anterior siempre que siga
+  siendo válida.
+- Mostrar el error correspondiente.
+- Permitir únicamente reintentos seguros.
+
+Si el destino desaparece, está en papelera, resulta
+inválido o deja de estar disponible:
+
+- No seleccionarlo.
+- No sustituir el contenido actual.
+- Informar al usuario.
+- Actualizar el listado cuando proceda.
+
+Si el usuario selecciona el personaje ya activo:
+
+- Cerrar el selector.
+- No realizar escrituras innecesarias.
+- No reinicializar la sesión.
+
+No descartar cambios automáticamente.
+
+No sobrescribir revisiones externas.
+
+### DT-04.6 — Selección compartida entre pestañas
+
+Mantener la selección compartida mediante settings
+de IndexedDB V2.
+
+No introducir selección independiente por pestaña.
+
+Conservar las protecciones existentes frente a
+modificaciones concurrentes.
+
+Si otra pestaña modifica la selección:
+
+- Nunca redirigir una escritura al nuevo personaje.
+- Identificar la pérdida de vigencia de la sesión.
+- Conservar modificaciones pendientes.
+- Informar del conflicto cuando corresponda.
+- Permitir una recuperación segura y explícita.
+
+Una sesión limpia podrá recuperar la selección
+actual mediante un flujo seguro de revalidación.
+
+Una sesión con modificaciones pendientes no podrá
+perderlas por adoptar una selección externa.
+
+Coordinar la transición con visibilitychange,
+pageshow, pagehide y los mecanismos existentes
+de reanudación.
+
+No introducir bloqueos exclusivos de navegador
+que impidan utilizar varias pestañas.
+
+### DT-04.7 — Ausencia de selección
+
+Aplicar la siguiente matriz:
+
+- Instalación nueva acreditada:
+  mantener la bienvenida y aceptación expresa
+  de la copia de Wololo implementada en F03-T03.
+
+- Selección válida:
+  recuperar directamente el personaje.
+
+- Personajes disponibles sin selección:
+  mostrar el selector.
+
+- Ningún personaje disponible:
+  mostrar un estado vacío comprensible.
+
+- Únicamente personajes en papelera:
+  conservarlos sin restauración automática.
+
+- Todos los personajes eliminados:
+  conservar el repositorio vacío.
+
+- Selección inválida con otras fichas disponibles:
+  permitir recuperación segura mediante selección
+  explícita de una ficha válida.
+
+- Datos corruptos:
+  informar del problema y conservar los datos.
+
+Respetar que CharacterRepository.list rechaza
+el listado completo cuando detecta registros
+estructuralmente corruptos.
+
+No ocultar silenciosamente registros dañados.
+
+No regenerar Wololo en repositorios preexistentes.
+
+No eliminar ni reconstruir automáticamente
+el almacenamiento.

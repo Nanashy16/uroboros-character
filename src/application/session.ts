@@ -26,6 +26,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   let revalidate = false
   let wake: (() => void) | undefined
   let closed = false
+  let generation = 0
   let serial = 0
   let operation = 0
   let sending: Character | undefined
@@ -207,6 +208,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         fail({code:'INVALID_STATE'}, 'resume')
         return false
       }
+      generation++
       confirmed = record
       publish('saved', record.character)
       return true
@@ -227,6 +229,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       const record = await load(false)
       if (record === 'new') return
       cancelTimers()
+      generation++
       confirmed = record ?? undefined
       state = record ? {status:'saved', character:record.character} : {status:'empty'}
       listeners.forEach(fn => fn())
@@ -251,6 +254,12 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
     dispose, select, recover,
+    forCurrentCharacter() {
+      const current = generation
+      return (action: CharacterAction) => {
+        if (generation === current) dispatch(action)
+      }
+    },
     dispatch, retry, flush, resume, hasChanges: () => changed() || !!sending,
     snapshot: () => state,
     subscribe(fn: () => void) {

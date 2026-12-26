@@ -49,7 +49,7 @@ function App() {
   const generation = useRef(0)
   const [kept, setKept] = useState(false)
   const { character, status, code } = useSyncExternalStore(session.subscribe, session.snapshot)
-  const { dispatch } = session
+  const dispatch = session.forCurrentCharacter()
   useEffect(() => {
     const lifecycle = generation
     const mount = ++lifecycle.current

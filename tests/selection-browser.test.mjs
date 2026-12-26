@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build, preview} from 'vite'
-import {executable, profile, session} from './helpers/chrome.mjs'
+import {executable, profile, session, origin} from './helpers/chrome.mjs'
 
 const wait = (page, condition) => page(`(async()=>{
   for(let i=0;i<300;i++){
@@ -108,5 +108,59 @@ test('Producción · selector, teclado, seis tamaños, A-B-A y reinicio', {timeo
     const p=await tab(url)
     await wait(p,"document.querySelector('.save-status')")
     assert.deepEqual(await p(read),expected)
+  },bin)
+})
+
+test('IndexedDB · origen obsoleto, retirada, corrupción y confirmación de destino',async t=>{
+  const bin=executable(), url=await origin(t)
+  await session(profile(t),async tab=>{
+    const p=await tab(url)
+    assert.deepEqual(await p(`(async()=>{
+      const m=await import('/src/infrastructure/local/character-repository.ts')
+      const {wololo}=await import('/src/fixtures/wololo.ts')
+      const repo=m.createIndexedDbCharacterRepository()
+      const a=await repo.save({...wololo,id:'A'},null)
+      const b=await repo.save({...wololo,id:'B'},null)
+      await repo.save({...wololo,id:'C'},null)
+      const results=[]
+      const attempt=async promise=>{
+        try {await promise;results.push('unexpected')}
+        catch(e){results.push(e.code)}
+        results.push(await repo.getActiveCharacterId())
+      }
+      await repo.setActiveCharacterId('C')
+      await attempt(m.selectSession(a,'B'))
+      await attempt(m.selectSession(undefined,'B'))
+      await repo.setActiveCharacterId('A')
+      const fresh=await repo.save(a.character,1)
+      await attempt(m.selectSession(a,'B'))
+      const trash=await repo.moveToTrash('B',1)
+      await attempt(m.selectSession(fresh,'B'))
+      await repo.deletePermanently('B',trash.revision)
+      await attempt(m.selectSession(fresh,'B'))
+      const c=await repo.save({...b.character,id:'C'},1)
+      const chosen=await m.selectSession(fresh,'C')
+      results.push(JSON.stringify(c)===JSON.stringify(chosen))
+      async function change(store,modify){
+        await new Promise((resolve,reject)=>{
+          const req=indexedDB.open('uroboros-character')
+          req.onsuccess=()=>{
+            const db=req.result
+            const tx=db.transaction(store,'readwrite')
+            modify(tx.objectStore(store))
+            tx.oncomplete=()=>{db.close();resolve()}
+            tx.onabort=()=>reject(tx.error)
+          }
+        })
+      }
+      await change('settings',s=>s.put('missing','activeCharacterId'))
+      results.push((await m.selectSession(undefined,'A')).revision)
+      await change('characters',s=>s.put({...c,revision:-1}))
+      await attempt(m.selectSession(fresh,'C'))
+      await attempt(repo.list())
+      await attempt(repo.getById('C'))
+      return results
+    })()`),['INVALID_STATE','C','INVALID_STATE','C','REVISION_CONFLICT','A',
+      'INVALID_STATE','A','NOT_FOUND','A',true,2,'INVALID_DATA','A','INVALID_DATA','A','INVALID_DATA','A'])
   },bin)
 })
