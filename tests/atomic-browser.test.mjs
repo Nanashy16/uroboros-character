@@ -91,7 +91,14 @@ async function rollback(){
     let completed=false, hit=false
     proto.add=function(...args){
       if(this.name==='characters'){
-        this.transaction.addEventListener('complete',()=>{completed=true},{capture:true})
+        // Chrome puede ejecutar microtareas entre oyentes del mismo evento.
+        // Observar la entrada al propio manejador de run, sin retrasar la promesa.
+        const tx=this.transaction
+        const complete=tx.oncomplete
+        tx.oncomplete=function(event){
+          completed=true
+          return complete.call(this,event)
+        }
         if(stage==='before'){hit=true; throw Error(stage)}
       }
       const req=add.apply(this,args)
@@ -107,7 +114,8 @@ async function rollback(){
     let outcome
     try{outcome=await attempt(n,first,'A')}finally{proto.add=add;proto.put=put}
     if(stage==='complete'){
-      check(completed&&outcome==='A','esperar complete')
+      check(outcome==='A','resultado de alta '+outcome)
+      check(completed,'esperar complete')
       continue
     }
     check(hit&&!completed&&outcome==='STORAGE_ERROR',stage+' aborto')
