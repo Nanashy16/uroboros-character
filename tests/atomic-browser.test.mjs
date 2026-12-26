@@ -91,7 +91,7 @@ async function rollback(){
     let completed=false, hit=false
     proto.add=function(...args){
       if(this.name==='characters'){
-        this.transaction.addEventListener('complete',()=>{completed=true})
+        this.transaction.addEventListener('complete',()=>{completed=true},{capture:true})
         if(stage==='before'){hit=true; throw Error(stage)}
       }
       const req=add.apply(this,args)
