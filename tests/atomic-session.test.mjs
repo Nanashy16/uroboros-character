@@ -219,3 +219,120 @@ test('Pendiente · se guarda una sola vez antes de crear',async()=>{
   assert.equal(writes,1)
   assert.equal(s.snapshot().character.id,'B')
 })
+
+// INC-B01. La segunda lectura queda bajo control de la prueba, sin temporizadores.
+async function duringResume(initial=original()) {
+  const gate=Promise.withResolvers()
+  const commits=[]
+  let reads=0, writes=0
+  const s=createSession(async()=>{
+    reads++
+    if(reads===2)return gate.promise
+    return structuredClone(initial)
+  },async()=>{writes++;throw Error('guardado inesperado')})
+  await s.start()
+  const before=s.snapshot()
+  const reading=s.resume()
+  assert.equal(reads,2)
+  const confirm=s.creator('B',{
+    async commit(source,c){
+      commits.push({source,id:c.id})
+      return record(c)
+    },
+    inspect:assert.fail,
+  })
+  const input=draft(), copy=structuredClone(input)
+  const attempt=()=>confirm(input)
+  function verify(expected,status,id,expectedA=initial){
+    assert.deepEqual(commits,expected)
+    assert.equal(writes,0)
+    assert.deepEqual(input,copy)
+    assert.equal(s.snapshot().status,status)
+    assert.equal(s.snapshot().character?.id,id)
+    if(id==='A')assert.deepEqual(s.snapshot().character,expectedA.character)
+    if(id==='B')assert.deepEqual(s.snapshot().character,character('B'))
+  }
+  verify([],before.status,initial?.character?.id)
+  return {s,gate,reading,attempt,verify}
+}
+
+const fromA={kind:'selected',id:'A',revision:1}
+const created={status:'created',id:'B'}
+const blocked={status:'blocked',id:'B'}
+
+test('INC-B01 P-B91/93/105 · mismo A y revisión, confirmar dos veces tras resume',async()=>{
+  const {gate,reading,attempt,verify}=await duringResume()
+  gate.resolve(original())
+  await reading
+  verify([],'saved','A')
+  const results=[await attempt(),await attempt()]
+  assert.deepEqual(results,[created,blocked])
+  verify([{source:fromA,id:'B'}],'saved','B')
+})
+
+for(const [label,initial,source,status] of [
+  ['P-B92/99 · dos pulsaciones',original(),fromA,'saved'],
+  ['P-B101 · primera instalación','new',{kind:'first'},'new'],
+  ['P-B102 · sin selección',null,{kind:'empty'},'empty'],
+])test('INC-B01 '+label,async()=>{
+  const {gate,reading,attempt,verify}=await duringResume(initial)
+  assert.deepEqual(await Promise.all([attempt(),attempt()]),[blocked,blocked])
+  verify([],status,initial?.character?.id)
+  gate.resolve(structuredClone(initial))
+  await reading
+  verify([],status,initial?.character?.id)
+  assert.deepEqual(await Promise.all([attempt(),attempt()]),[created,blocked])
+  verify([{source,id:'B'}],'saved','B')
+})
+
+for(const [label,result,status,code] of [
+  ['P-B94 · revisión externa',record(character('A',22),2),'saved',undefined],
+  ['P-B95 · otra selección',record(character('C')),'conflict','INVALID_STATE'],
+  ['P-B96 · desaparecido',null,'conflict','NOT_FOUND'],
+  ['P-B96 · papelera',{...original(),deletedAt:date},'conflict','INVALID_STATE'],
+])test('INC-B01 '+label,async()=>{
+  const {s,gate,reading,attempt,verify}=await duringResume()
+  gate.resolve(result)
+  await reading
+  assert.deepEqual(await attempt(),blocked)
+  assert.equal(s.snapshot().code,code)
+  verify([],status,'A',status==='saved'?result:original())
+  await s.recover()
+  assert.deepEqual(await attempt(),blocked)
+  verify([],'saved','A')
+})
+
+test('INC-B01 P-B97/98/104 · retry tras fallo temporal conserva la función y el ID',async()=>{
+  const {s,gate,reading,attempt,verify}=await duringResume()
+  gate.reject({code:'STORAGE_ERROR'})
+  await reading
+  assert.equal(s.snapshot().code,'STORAGE_ERROR')
+  assert.deepEqual(await attempt(),blocked)
+  verify([],'error','A')
+  await s.retry()
+  verify([],'saved','A')
+  assert.deepEqual(await attempt(),created)
+  assert.deepEqual(await attempt(),blocked)
+  verify([{source:fromA,id:'B'}],'saved','B')
+})
+
+test('INC-B01 P-B100 · desmontaje con lectura pendiente',async()=>{
+  const {s,gate,reading,attempt,verify}=await duringResume()
+  const closing=s.dispose()
+  assert.deepEqual(await attempt(),blocked)
+  gate.resolve(original())
+  await Promise.all([reading,closing])
+  assert.deepEqual(await attempt(),blocked)
+  verify([],'saved','A')
+})
+
+test('INC-B01 P-B103/105 · vacío que descubre C no autoriza crear desde C',async()=>{
+  const {s,gate,reading,attempt,verify}=await duringResume(null)
+  gate.resolve(record(character('C')))
+  await reading
+  assert.deepEqual(await attempt(),blocked)
+  verify([],'saved','C')
+  await s.recover()
+  assert.deepEqual(await attempt(),blocked)
+  verify([],'empty',undefined)
+})

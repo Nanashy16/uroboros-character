@@ -248,7 +248,9 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   // Capturar al abrir el intento. Solo puede avanzar la revisión por guardados propios.
   function creator(id: string, port: CreationPort) {
     const epoch = generation
-    const captured = locked || (operation && !sending) ? undefined : creationOrigin()
+    // resume conserva el origen visible. La lectura bloquea la confirmación,
+    // pero no la captura. Al terminar se vuelven a comprobar generación y origen.
+    const captured = locked ? undefined : creationOrigin()
     const identity = (origin?: CreationOrigin) => origin && 'id' in origin ? origin.id : undefined
     const current = (origin?: CreationOrigin) => epoch === generation && origin && captured &&
       origin.kind === captured.kind && identity(origin) === identity(captured)
