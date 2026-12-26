@@ -20,7 +20,7 @@ type Props = {
   active?: string
   close?: () => void
   choose: (id: string) => Promise<boolean>
-  refresh: () => void
+  refresh?: () => void
 }
 
 export default function Selector({active, close, choose, refresh}: Props) {
@@ -37,10 +37,14 @@ export default function Selector({active, close, choose, refresh}: Props) {
   }, [])
   useEffect(() => {
     let live = true
-    repository.list('active').then(records => {
-      if (live) setRows(ordered(records, active))
-    }, reason => {
-      if (live) setError(message(reason))
+    // El primer efecto de StrictMode puede quedar anulado antes de abrir IndexedDB.
+    queueMicrotask(() => {
+      if (!live) return
+      repository.list('active').then(records => {
+        if (live) setRows(ordered(records, active))
+      }, reason => {
+        if (live) setError(message(reason))
+      })
     })
     return () => { live = false }
   }, [active, version])
@@ -79,10 +83,11 @@ export default function Selector({active, close, choose, refresh}: Props) {
       !rows && !error ? 'Consultando fichas…' :
       rows?.length === 0 ? 'No hay personajes disponibles en este dispositivo.' : ''}</div>
     {(error || !active) && <button disabled={busy} onClick={() => {
+      // Sin ficha, App muestra la carga y remonta la lista tras recover.
+      if (refresh) return refresh()
       setRows(undefined)
       setError('')
       setVersion(n => n + 1)
-      if (!active) refresh()
     }}>Actualizar</button>}
     <div className="cards">
       {rows?.map(({character:c, updatedAt}) => (

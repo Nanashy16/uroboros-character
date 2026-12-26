@@ -32,7 +32,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   let sending: Character | undefined
   let due = false
   let checkAfterSave = false
-  let retryMode: Mode | 'save' = 'start'
+  let retryMode: Mode | 'save' | 'recover' | 'discard' = 'start'
   let idle: ReturnType<typeof setTimeout> | undefined
   let limit: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
@@ -152,6 +152,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
 
   function retry() {
     if (locked || closed || state.code !== 'STORAGE_ERROR' || operation) return
+    if (retryMode === 'recover' || retryMode === 'discard') return recover(retryMode === 'discard')
     if (retryMode !== 'save') return read(retryMode)
     publish(changed() ? 'pending' : 'saved')
     return flush()
@@ -198,11 +199,16 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     commit: (source: CharacterRecord | undefined, id: string) => Promise<CharacterRecord>) {
     if (locked || closed || closing) return false
     if (confirmed?.character.id === target) return true
+    const origin = confirmed?.character.id
+    const epoch = generation
     const recovery = !confirmed && state.code === 'INVALID_STATE'
     if (!confirmed && !recovery && state.status !== 'empty') return false
     locked = true
     try {
       if (!recovery && !await drain()) return false
+      // Los guardados propios avanzan la revisión, nunca la identidad.
+      if (closing || generation !== epoch || confirmed?.character.id !== origin ||
+          (!confirmed && !recovery && state.status !== 'empty')) return false
       const record = await commit(confirmed, target)
       if (record.character.id !== target || record.deletedAt !== null) {
         fail({code:'INVALID_STATE'}, 'resume')
@@ -221,24 +227,29 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     } finally { release() }
   }
 
+  function adopt(record: CharacterRecord | null) {
+    cancelTimers()
+    generation++
+    confirmed = record ?? undefined
+    state = record ? {status:'saved', character:record.character} : {status:'empty'}
+    listeners.forEach(fn => fn())
+  }
+
   // Solo la acción explícita de recuperación puede adoptar otra identidad.
   async function recover(discard = false) {
     if (locked || closed || closing || operation || (changed() && !discard)) return
     locked = true
+    publish('loading')
     try {
       const record = await load(false)
-      if (record === 'new') return
-      cancelTimers()
-      generation++
-      confirmed = record ?? undefined
-      state = record ? {status:'saved', character:record.character} : {status:'empty'}
-      listeners.forEach(fn => fn())
+      if (record === 'new') throw {code:'INVALID_STATE'}
+      adopt(record)
     } catch (error) {
-      if (!changed() && (error as RepositoryError)?.code === 'INVALID_STATE') {
-        confirmed = undefined
-        state = {status:'empty'}
-        listeners.forEach(fn => fn())
-      } else fail(error, 'resume')
+      // La autorización solo se consume al resolver la lectura. Un fallo de
+      // almacenamiento conserva el borrador y reintenta esta misma operación.
+      if ((error as RepositoryError)?.code === 'INVALID_STATE' && (discard || !changed()))
+        adopt(null)
+      else fail(error, discard ? 'discard' : 'recover')
     } finally { release() }
   }
 
@@ -254,6 +265,12 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
     dispose, select, recover,
+    selector(commit: Parameters<typeof select>[1]) {
+      const epoch = generation
+      const origin = confirmed?.character.id
+      return (id: string) => epoch === generation && origin === confirmed?.character.id
+        ? select(id, commit) : Promise.resolve(false)
+    },
     forCurrentCharacter() {
       const current = generation
       return (action: CharacterAction) => {

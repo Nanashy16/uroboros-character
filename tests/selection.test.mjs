@@ -128,3 +128,95 @@ test('Recuperación sin selección y errores previos al commit',async()=>{
     return fixture('B')
   }),true)
 })
+
+test('A-01 · la reanudación vacía que descubre A invalida la solicitud de B',async()=>{
+  const read=Promise.withResolvers()
+  let started=false, commits=0
+  const s=createSession(async()=>started?read.promise:null,assert.fail)
+  await s.start()
+  started=true
+  const resume=s.resume()
+  const pending=s.select('B',async()=>{commits++;return fixture('B')})
+  read.resolve(fixture('A'))
+  await resume
+  await pending
+  assert.equal(commits,0)
+  assert.equal(s.snapshot().character.id,'A')
+})
+
+test('A-02 · cancelar, confirmar y recuperar tras dos fallos temporales',async()=>{
+  for(const kind of ['válida','vacía','huérfana','papelera']){
+    let calls=0
+    const s=createSession(async()=>{
+      calls++
+      if(calls===1)return fixture('A')
+      if(calls<=3)throw {code:'STORAGE_ERROR'}
+      if(kind==='válida')return fixture('B')
+      if(kind==='vacía')return null
+      throw {code:'INVALID_STATE',id:'ausente'}
+    },async()=>{throw {code:'INVALID_STATE',id:'A'}})
+    await s.start()
+    s.dispatch(edit(20))
+    await s.flush()
+    await s.recover(false)
+    assert.equal(calls,1)
+    assert.equal(s.snapshot().status,'conflict')
+    await s.recover(true)
+    for(let i=0;i<2;i++){
+      assert.equal(s.snapshot().code,'STORAGE_ERROR')
+      assert.equal(s.snapshot().character.resources.health.current,20)
+      assert.equal(s.hasChanges(),true)
+      await s.retry()
+    }
+    assert.equal(s.hasChanges(),false)
+    if(kind!=='válida'){
+      assert.equal(s.snapshot().status,'empty')
+      assert.equal(s.snapshot().character,undefined)
+      await s.select('B',async source=>{
+        assert.equal(source,undefined)
+        return fixture('B')
+      })
+    }
+    assert.equal(s.snapshot().character.id,'B')
+  }
+})
+
+test('A-04 · recuperación exclusiva e invalidación del selector anterior',async()=>{
+  const read=Promise.withResolvers()
+  let calls=0
+  const s=createSession(async()=>++calls===1?null:read.promise,assert.fail)
+  await s.start()
+  const stale=s.selector(assert.fail)
+  const pending=s.recover()
+  assert.equal(s.snapshot().status,'loading')
+  await s.recover()
+  assert.equal(await stale('B'),false)
+  assert.equal(calls,2)
+  read.resolve(null)
+  await pending
+  assert.equal(await stale('B'),false)
+  assert.equal(await s.selector(async()=>fixture('B'))('B'),true)
+})
+
+test('A-03 · cambio externo mientras termina el guardado propio',async()=>{
+  let active='A'
+  const gate=Promise.withResolvers()
+  const s=createSession(async()=>fixture(active),async(character,revision)=>{
+    await gate.promise
+    return {...fixture('A'),character,revision:revision+1}
+  })
+  await s.start()
+  s.dispatch(edit(20))
+  const pending=s.select('B',async(source,id)=>{
+    assert.equal(source.revision,2)
+    if(source.character.id!==active)throw {code:'INVALID_STATE',id:source.character.id}
+    active=id
+    return fixture(id)
+  })
+  active='C'
+  gate.resolve()
+  await assert.rejects(pending,{code:'INVALID_STATE'})
+  assert.equal(active,'C')
+  assert.equal(s.snapshot().status,'conflict')
+  assert.equal(s.snapshot().character.resources.health.current,20)
+})

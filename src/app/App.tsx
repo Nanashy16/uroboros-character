@@ -45,7 +45,7 @@ function App() {
     setOpen(false)
     trigger.current?.focus()
   }
-  const choose = (id: string) => session.select(id, selectSession)
+  const choose = session.selector(selectSession)
   const generation = useRef(0)
   const [kept, setKept] = useState(false)
   const { character, status, code } = useSyncExternalStore(session.subscribe, session.snapshot)
@@ -91,7 +91,7 @@ function App() {
       {status === 'new' && <button onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>}
     </main>
   )
-  const blocked = status === 'error' || status === 'conflict'
+  const blocked = status === 'loading' || status === 'error' || status === 'conflict'
   return (
     <div className="app">
       <header className="app-header">
@@ -109,9 +109,9 @@ function App() {
       </header>
 
       {open && !blocked && <Selector active={character.id} choose={choose}
-        close={close} refresh={() => void session.recover()} />}
+        close={close} />}
       {blocked && <div role="alert" className="session-panel">
-        {code && errors[code]} Edición pausada. {retry}
+        {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}
         {status === 'conflict' && <>
           <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>
           {kept && <span>Vista local conservada sin sobrescribir la ficha.</span>}
