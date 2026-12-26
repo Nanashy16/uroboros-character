@@ -247,3 +247,24 @@ No regenerar Wololo en repositorios preexistentes.
 
 No eliminar ni reconstruir automáticamente
 el almacenamiento.
+
+## F03-T05 · Decisiones aprobadas por el propietario en la planificación
+
+La aprobación cubre el diseño general. La entrega A implementa únicamente el modelo, la fábrica y su validación.
+
+- DT-05.1 (C). Crear desde primera ejecución, selector y estado sin selección. Wololo sigue como demostración opcional.
+- DT-05.2 (A y C). Personaje nuevo y transcripción comparten modelo. El formulario futuro tendrá siete pasos en orden. Identidad, atributos y habilidades, experiencia y dinero, equipo e inventario, capacidades, recursos y combate, revisión final.
+- DT-05.3 (A y B). ID opaco único por intento, nombres repetibles. B comprobará ocupación y retirada para impedir reutilización.
+- DT-05.4 (A). Fábrica sin fixtures ni valores particulares de Wololo.
+- DT-05.5 (A). Datos manuales salvo máximos de PV y PM, iniciativa y esquiva, delegados al motor.
+- DT-05.6 (A). Separar estructura, función, advertencias normativas y de compatibilidad. Distinguir reglas verificadas de excepciones autorizadas.
+- DT-05.7 (C). Borrador temporal en memoria y sessionStorage, recuperación controlada y degradación segura ante fallos.
+- DT-05.8 (B y C). Confirmación expresa, cancelación protegida y prevención de duplicados.
+- DT-05.9 (B). Crear y seleccionar en una transacción de IndexedDB V2.
+- DT-05.10 (B). Conservar drain, revisiones, conflictos, generaciones y descarte de respuestas antiguas de T03 y T04.
+- DT-05.11 (C). Interfaz accesible y coherente con la estética actual en ordenador, tablet y smartphone.
+- DT-05.12 (A y C). Representar y validar capacidades manuales sin automatizar efectos. C adaptará la pantalla de capacidades.
+- DT-05.13 (A). Mantener equipo e inventario independientes con sus estructuras actuales.
+- DT-05.14. A cubre el modelo, B la persistencia y sesión, C la experiencia de creación. Cada entrega requiere auditoría independiente y autorización expresa de fusión.
+- DT-05.15. Reutilizar lógica y futuros componentes. Edición integral aplazada.
+- DT-05.16 (A y futuro). Admitir elementos ausentes de los catálogos y conservar instancias independientes, incluidas personalizaciones y creaciones del máster. Una futura referencia opcional a una definición deberá permitir actualizar catálogos sin sobrescribir instancias ni reconstruir personajes. Vinculación, migración y actualización automática aplazadas.
