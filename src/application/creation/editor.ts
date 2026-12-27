@@ -21,12 +21,43 @@ const groups: Record<Exclude<Step,'review'>,string[]> = {
 }
 export const numericKeys = new Set([...Object.keys(xp),...Object.keys(protections),...Object.keys(modifiers),
   'money','value','tier','impact','durability','quantity','equippedQuantity','physicalProtection','current'])
-export function parseDecimal(input:string) {
+// Comparamos los dígitos decimales con la representación que se guardaría.
+// String puede usar notación científica para números muy pequeños.
+function decimalSignature(text:string){
+  const [mantissa,exponent='0']=text.replace(/^[+-]/,'').split('e')
+  const [whole,fraction='']=mantissa.split('.')
+  const digits=(whole+fraction).replace(/^0+/,'')
+  if(!digits) return '0'
+  let end=digits.length
+  while(digits[end-1]==='0') end--
+  return digits.slice(0,end)+'e'+(digits.length-fraction.length+Number(exponent))
+}
+
+type Conversion = {value:number} | {code:string;message:string}
+function convert(input:string,key:string):Conversion {
   const clean=input.trim().replace(',','.')
-  if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean)) return
+  const integer=key==='quantity'||key==='equippedQuantity'
+  const format={
+    code:'INVALID_NUMBER',
+    message:key==='quantity'?'Introduce un entero positivo, por ejemplo 2.':
+      key==='equippedQuantity'?'Introduce un entero entre cero y la cantidad total.':
+      key==='current'?'Introduce un valor desde cero o elige el máximo.':
+      key==='durability'?'Introduce una durabilidad igual o superior a cero.':
+      'Introduce un número, por ejemplo 2,5.',
+  }
+  if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean)) return format
+  if(integer && /[1-9]/.test(clean.split('.')[1]??'')) return format
   const n=Number(clean)
-  if(Math.abs(n)>Number.MAX_SAFE_INTEGER || (n===0 && /[1-9]/.test(clean))) return
-  return n || 0
+  if(Math.abs(n)>Number.MAX_SAFE_INTEGER || decimalSignature(clean)!==decimalSignature(String(n))){
+    return {code:'PRECISION',message:integer?'El entero supera el rango seguro. Reduce la cantidad.':
+      'El valor perdería precisión. Usa menos cifras o un valor de menor magnitud.'}
+  }
+  return {value:n || 0}
+}
+
+export function parseDecimal(input:string) {
+  const parsed=convert(input,'')
+  return 'value' in parsed?parsed.value:undefined
 }
 export function fillZeros(draft:CharacterDraft){
   const next=structuredClone(draft)
@@ -40,6 +71,7 @@ export type State='pending'|'error'|'warning'|'complete'
 export function inspectDraft(draft:CharacterDraft,id:string){
   const normalized=structuredClone(draft)
   const missing=new Set<string>()
+  const failures=new Map<string,{code:string;message:string}>()
   // Los únicos objetos recorridos son borradores del editor o recuperados por decode.
   function visit(value:object,path=''){
     for(const [key,item] of Object.entries(value)){
@@ -47,13 +79,18 @@ export function inspectDraft(draft:CharacterDraft,id:string){
       if(item!==null && typeof item==='object') visit(item,field)
       else if(item===null || item==='') missing.add(field)
       else if(numericKeys.has(key) && typeof item==='string' && !(key==='current' && item==='maximum')){
-        const parsed=parseDecimal(item)
-        if(parsed!==undefined) Reflect.set(value,key,parsed)
+        const parsed=convert(item,key)
+        if('value' in parsed) Reflect.set(value,key,parsed.value)
+        else failures.set(field,parsed)
       }
     }
   }
   visit(normalized)
   const result=buildCharacterFromDraft(normalized,id)
+  for(const issue of result.issues){
+    const failure=failures.get(issue.path)
+    if(failure) Object.assign(issue,failure)
+  }
   const issues:DraftIssue[]=[...result.issues]
   // La fábrica corta ante errores de estructura. Una copia de diagnóstico permite
   // comprobar los demás apartados sin asignar valores al borrador ni publicarlos.
@@ -69,6 +106,16 @@ export function inspectDraft(draft:CharacterDraft,id:string){
     Reflect.set(parent,key,numericKeys.has(key)?0:'')
   }
   const calculationBlocked=[...invalid].some(p=>/^attributes\.\w+\.value$|^ruleModifiers\./.test(p))
+  if(calculationBlocked){
+    // Sin máximos fiables se omite solo el límite superior.
+    for(const key of ['health','mana'] as const){
+      const current=normalized.resources[key].current
+      if(typeof current==='number' && current<0) issues.push({
+        path:'resources.'+key+'.current',code:'RESOURCE_RANGE',kind:'functional',severity:'error',
+        message:'El valor actual no puede ser negativo.',
+      })
+    }
+  }
   if(invalid.size){
     const checked=buildCharacterFromDraft(probe,id)
     for(const issue of checked.issues){

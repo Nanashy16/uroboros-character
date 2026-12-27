@@ -27,7 +27,7 @@ export function Field({editor,path,title,value,set,optional,multiline,options}:P
   const numeric=numericKeys.has(path.split('.').at(-1)!)
   const pending=!!issue && report.missing.has(path)
   const error=issue?.severity==='error' && !pending
-  const message=pending?'Pendiente':issue?.kind==='structure' && numeric?'Introduce un número, por ejemplo 2,5.':issue?.message
+  const message=pending?'Pendiente':issue?.message
   if(!update)return <div className="cw-value"><small>{title}</small>{value==='maximum' && numeric?'Máximo':value||value===0?value:'—'}{message && <small data-state={error?'error':pending?'pending':'warning'}>{message}</small>}</div>
   const props={value:value??'',name:path,'aria-invalid':error,'aria-describedby':message?id:undefined,
     onChange:(e:{target:{value:string}})=>set(e.target.value)}

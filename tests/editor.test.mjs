@@ -109,3 +109,80 @@ test('C2.2 · ficha activa muestra entradas manuales y milagros sueltos',async t
   for(const name of ['Paso libre','Filo lunar','Aura',psalm.miracles[0].name])assert.ok(html.includes(name))
   assert.ok(!html.includes('>'+psalm.name+'<'))
 })
+
+for(const key of ['quantity','equippedQuantity']){
+  test('INC-C2-01 · fracciones de inventario y mensaje de entero · '+key,()=>{
+    for(const text of ['1,0000000000000001','2.0000000000000001','9007199254740990,5','1,5','abc']){
+      const d=draft()
+      d.inventory[0][key]=text
+      const r=inspectDraft(d,'id')
+      assert.equal(r.result.ok,false)
+      const issue=r.byStep.equipment.find(i=>i.path==='inventory[0].'+key)
+      assert.match(issue.message,/entero/)
+      assert.doesNotMatch(issue.message,/2,5/)
+      assert.equal(d.inventory[0][key],text)
+    }
+    const d=draft()
+    d.inventory[0][key]='002,000'
+    assert.equal(inspectDraft(d,'id').result.character.inventory[0][key],2)
+  })
+}
+test('INC-C2-01 · decimales reversibles y límites',()=>{
+  for(const [text,n] of [['+004,500',4.5],['-.125',-.125],['-0',0],['0,0000001',1e-7],['9007199254740991',Number.MAX_SAFE_INTEGER]]){
+    assert.equal(parseDecimal(text),n)
+  }
+  for(const text of ['1000000000000000,25','0.10000000000000001','-9007199254740991.1','0.'+'0'.repeat(330)+'1']){
+    assert.equal(parseDecimal(text),undefined)
+  }
+})
+test('INC-C2-01 · conservar dinero y experiencia originales al recuperar',async()=>{
+  const {decode,startAttempt}=await import('../src/application/creation/temporary.ts')
+  const a=startAttempt('new',{kind:'preview'})
+  a.draft=draft()
+  a.draft.money='1000000000000000,25'
+  a.draft.progression.totalXp='1.0000000000000001'
+  const copy=decode(JSON.stringify(a)).attempt
+  const report=inspectDraft(copy.draft,a.id)
+  assert.deepEqual(copy,a)
+  assert.equal(report.result.ok,false)
+  assert.equal(report.byStep.progression.filter(i=>i.code==='PRECISION').length,2)
+})
+for(const key of ['health','mana']){
+  test('INC-C2-02 · límite inferior independiente · '+key,()=>{
+    for(const block of [d=>d.attributes.strength.value=null,d=>d.ruleModifiers={penalty:'-'}]){
+      for(const value of [-1,'-0,5',0,'99999','maximum']){
+        const d=draft()
+        block(d)
+        d.resources[key].current=value
+        const r=inspectDraft(d,'id')
+        const negative=value===-1||value==='-0,5'
+        assert.equal(r.stats,undefined)
+        assert.equal(r.checks.combat,negative || d.ruleModifiers?'error':'pending')
+        assert.equal(r.byStep.combat.some(i=>i.path==='ruleModifiers.penalty'),!!d.ruleModifiers)
+        assert.equal(r.byStep.combat.filter(i=>i.code==='RESOURCE_RANGE'&&i.path==='resources.'+key+'.current').length,negative?1:0)
+      }
+    }
+    const d=draft()
+    d.resources[key].current='99999'
+    assert.equal(inspectDraft(d,'id').byStep.combat[0].code,'RESOURCE_RANGE')
+  })
+}
+test('OBS-C2-01 · mensaje visible en edición y revisión de inventario',async t=>{
+  const {createServer}=await import('vite')
+  const {createElement}=await import('react')
+  const {renderToStaticMarkup}=await import('react-dom/server')
+  const server=await createServer({cacheDir:'node_modules/.vite-c2-ssr',server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true}})
+  t.after(()=>server.close())
+  const {Forms,Review}=await server.ssrLoadModule('/src/features/creation/Forms.tsx')
+  const d=draft()
+  d.inventory[0].quantity='1,0000000000000001'
+  d.inventory[0].equippedQuantity='2,1'
+  const report=inspectDraft(d,'id')
+  for(const component of [Forms,Review]){
+    const html=renderToStaticMarkup(createElement(component,{draft:d,step:'equipment',report,update:()=>{}}))
+    assert.match(html,/entero positivo/)
+    assert.match(html,/entero entre cero/)
+    assert.doesNotMatch(html,/por ejemplo 2,5/)
+    assert.match(html,/1,0000000000000001/)
+  }
+})
