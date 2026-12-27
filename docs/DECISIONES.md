@@ -286,3 +286,7 @@ El acuerdo cubre C1, C2 y C3. C1 solo habilita la previsualización local. Los a
 - DV-11 (C1). Conservar y salir solo tras verificar que se puede recuperar la última versión.
 - DV-12 (C3). Abrir Partida después de una creación confirmada.
 - DV-13. Entregas independientes C1, C2 y C3 con auditoría y autorización expresa antes de cada fusión.
+
+## F03-T05.C2 · Autorización del propietario
+
+Aprobados los tres bloques internos, los siete apartados, la validación y los criterios de aceptación sobre 231 pruebas. Se mantienen DT-05.1 a DT-05.16 y DV-01 a DV-13. Autorización limitada a implementar C2 en una rama propia. C3, la fusión y el cierre siguen pendientes. Véase [F03-T05-C2](F03-T05-C2.md).

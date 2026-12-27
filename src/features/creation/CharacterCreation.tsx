@@ -1,3 +1,5 @@
+import {Forms,Review} from './Forms'
+import {inspectDraft} from '../../application/creation/editor'
 import { sections } from './sections'
 import { useEffect, useRef, useState } from 'react'
 import { createEmptyDraft, type CharacterDraft } from '../../application/creation/draft'
@@ -37,7 +39,7 @@ function ModeSelection({choose}:{choose:(mode:Mode)=>void}) {
           'Traslada tu personaje actual con su experiencia, equipo y recursos disponibles.'}</span>
         <b aria-hidden="true">Elegir →</b>
       </button>)}</div>
-    <p>Vista previa · Los datos de prueba no crean personajes.</p>
+    <p>Vista previa · El borrador es temporal y todavía no crea personajes.</p>
   </section>
 }
 
@@ -60,7 +62,8 @@ function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>vo
       {restricted && <p role="alert">{a.uncertain?'Hay una creación por comprobar.':'El contexto de la sesión ha cambiado.'} Solo puedes revisar esta copia.</p>}
       {detail && <>
         <strong>Solo lectura</strong>
-        <p>{identity.biography?.trim() || 'Sin nota de prueba'}</p>
+        <p>{identity.biography?.trim() || 'Sin biografía'}</p>
+        <Review step="review" draft={a.draft} report={inspectDraft(a.draft,a.id)}/>
         <ul>{steps.map(s=><li key={s}>{sections[s][0]} · {a.pending.includes(s)?'Pendiente':a.visited.includes(s)?'Visitado':'Sin visitar'}</li>)}</ul>
       </>}
       {!restricted && <button className="primary" onClick={restore}>Recuperar borrador</button>}
@@ -71,30 +74,6 @@ function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>vo
       {!detail && <button className="danger" onClick={discard}>Descartar borrador</button>}
     </article>
   </section>
-}
-
-function Sample({a,update}:{a:Attempt;update:(d:CharacterDraft)=>void}) {
-  const d=a.draft
-  return <article>
-    <h2>Datos de prueba</h2>
-    <p>Estos campos sirven para probar la navegación y la recuperación de la ficha.</p>
-    {a.step==='identity' ? <div className="cw-pair">
-      {(['name','race'] as const).map(field=><label key={field}>{field==='name'?'Nombre':'Raza'}
-        <input autoComplete="off" value={d.identity[field]??''}
-          onChange={e=>update({...d,identity:{...d.identity,[field]:e.target.value}})}/>
-      </label>)}
-    </div> : <label>Nota de prueba compartida entre apartados
-      <textarea rows={3} value={d.identity.biography??''}
-        onChange={e=>update({...d,identity:{...d.identity,biography:e.target.value}})}/>
-    </label>}
-    <details><summary>Modalidad de la ficha</summary>
-      <label>El cambio conserva tus datos
-        <select value={d.mode} onChange={e=>update({...d,mode:e.target.value==='new'?'new':'transcription'})}>
-          <option value="new">Ficha nueva</option><option value="transcription">Transcribir una ficha</option>
-        </select>
-      </label>
-    </details>
-  </article>
 }
 
 type Props = { storage:ReturnType<typeof openDraft>; reopen:()=>void }
@@ -126,7 +105,9 @@ export function CharacterCreation({storage,reopen}:Props) {
   },[left,saved,meaningful,issue])
 
   function change(next:Attempt) {
-    const latest={...next,updated:new Date().toISOString()}
+    const {checks}=inspectDraft(next.draft,next.id)
+    const pending=next.pending.filter(s=>checks[s]==='pending'||checks[s]==='error')
+    const latest={...next,pending,updated:new Date().toISOString()}
     setAttempt(latest)
     setSaved(storage.save(latest))
     setIssue(storage.issue)
@@ -181,10 +162,11 @@ export function CharacterCreation({storage,reopen}:Props) {
       return <>{!saved && <p role="alert">{warning.unavailable}</p>}
         <ModeSelection choose={mode=>change(startAttempt(mode,{kind:'preview'}))}/></>
     }
+    const report=inspectDraft(a.draft,a.id)
     const index=steps.indexOf(a.step)
     const go=(s:Step,defer=false)=>{if (s!==a.step) change(navigate(a,s,defer))}
     return <div className="cw-layout">
-      <Navigation a={a} go={go}/>
+      <Navigation a={a} go={go} checks={Object.fromEntries(a.visited.map(s=>[s,report.checks[s]]))}/>
       <section className="cw-work">
         <div className="cw-meta"><strong>{modes[a.draft.mode]}</strong>
           <span role="status" data-saved={saved}>{saved?'✓ Borrador guardado en esta pestaña':notice || memory}</span>
@@ -194,11 +176,8 @@ export function CharacterCreation({storage,reopen}:Props) {
         <p>{sections[a.step][1]}</p>
         {a.step==='review'?<article>
           <h2>{a.draft.identity.name?.trim()||'Personaje sin nombre'}</h2>
-          <p>Vista previa sin validación ni creación definitiva.</p>
-          {steps.slice(0,6).map(s=><button key={s} className="cw-row" onClick={()=>go(s)}>
-            {sections[s][0]} <span>{a.pending.includes(s)?'Pendiente · ':''}Revisar →</span>
-          </button>)}
-        </article>:<Sample a={a} update={draft=>change({...a,draft})}/>}
+          <Review step="review" draft={a.draft} report={report} go={go}/>
+        </article>:<Forms key={a.step} step={a.step} draft={a.draft} report={report} update={draft=>change({...a,draft})}/>}
         <footer>
           <button onClick={()=>index?go(steps[index-1]):cancel()}>← Atrás</button>
           {index<6 && <button className="primary" onClick={()=>go(steps[index+1])}>Continuar →</button>}
