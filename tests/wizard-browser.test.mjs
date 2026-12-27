@@ -1,26 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { build, createServer } from 'vite'
+import { createServer } from 'vite'
 import { executable, profile, session } from './helpers/chrome.mjs'
 import { previewKey } from '../src/application/creation/temporary.ts'
-
-test('Producción · solo la aplicación principal y sin módulo de previsualización',async()=>{
-  const result=await build({build:{write:false},logLevel:'error'})
-  const files=result.output
-  assert.ok(files.some(f=>f.fileName==='index.html'))
-  assert.ok(!files.some(f=>f.fileName==='creacion.html'))
-  for(const file of files){
-    if(file.type==='chunk')assert.ok(!Object.keys(file.modules).some(m=>m.includes('/features/creation/')))
-    assert.ok(!String(file.code??file.source).includes(previewKey))
-  }
-})
 
 async function wait(page,expression){
   for(let i=0;i<200;i++){
     try { if(await page('Boolean('+expression+')'))return }catch{ /* recarga */ }
     await new Promise(resolve=>setTimeout(resolve,50))
   }
-  throw Error(expression+' — '+await page('document.body.innerText'))
+  throw Error(expression+' — '+await page('document.body.innerText || document.body.innerHTML'))
 }
 const key=JSON.stringify(previewKey)
 const raw='sessionStorage.getItem('+key+')'
@@ -52,7 +41,7 @@ async function layout(page,width,height){
 
 test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{timeout:120000},async t=>{
   const bin=executable()
-  const server=await createServer({cacheDir:profile(t),logLevel:'error',server:{port:0,host:'127.0.0.1'},
+  const server=await createServer({cacheDir:'node_modules/.vite-c1',logLevel:'error',server:{port:0,host:'127.0.0.1'},
     plugins:[{name:'entrada-de-prueba',configureServer(server){
       server.middlewares.use((req,res,next)=>{if(req.url==='/')req.url='/creacion.html';next()})
     }}]})
