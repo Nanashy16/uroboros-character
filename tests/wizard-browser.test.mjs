@@ -156,7 +156,7 @@ test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{ti
       assert.ok(await p('document.querySelector("[role=alert]").textContent'))
       assert.deepEqual(await p(value),copy)
     }
-    await p('sessionStorage.removeItem('+key+');Object.defineProperty(window,"sessionStorage",{get(){throw Error()}})')
+    await p('sessionStorage.removeItem('+key+');void Object.defineProperty(window,"sessionStorage",{get(){throw Error()}})')
     await tap(p,'header button')
     await tap(p,'.cw-center button')
     await tap(p,'.cw-choices button')
