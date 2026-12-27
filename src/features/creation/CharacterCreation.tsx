@@ -1,0 +1,198 @@
+import { sections } from './sections'
+import { useEffect, useRef, useState } from 'react'
+import { createEmptyDraft, type CharacterDraft } from '../../application/creation/draft'
+import { navigate, startAttempt, steps, type Attempt, type openDraft, type Step } from '../../application/creation/temporary'
+import { Navigation } from './Navigation'
+
+type Mode = CharacterDraft['mode']
+const modes = {new:'Ficha nueva', transcription:'Transcribir una ficha'}
+const memory = 'La última edición solo está en memoria. Si sales o recargas, puedes perderla.'
+const warning = {
+  corrupt:'No se puede leer el borrador de esta pestaña.',
+  invalid:'El borrador contiene datos incompatibles.',
+  version:'Esta versión del borrador no es compatible.',
+  unavailable:'No se puede acceder al borrador temporal. Puedes continuar en memoria.',
+}
+
+function ModeSelection({choose}:{choose:(mode:Mode)=>void}) {
+  return <section className="cw-center">
+    <svg className="cw-land" viewBox="0 0 360 92" aria-hidden="true">
+      <g fill="none" stroke="currentColor">
+        <circle cx="180" cy="50" r="32" strokeDasharray="2 4"/>
+        <path d="M155 51a25 25 0 1 1 50 0M180 1v12M128 50h14m76 0h14M144 14l9 9m54 0 9-9"/>
+        <path fill="#121212" d="M8 81h52l54-30 18 9 48-25 43 29 25-16 53 33h51"/>
+        <path d="m88 81 92-46-23 27 15-6-21 25m29-46 9 26 9-4 29 24m-13-10 34-23-8 16 32 17M33 87h294"/>
+      </g>
+    </svg>
+    <h1>¿Cómo quieres comenzar?</h1>
+    <p>Elige un punto de partida. Podrás cambiarlo sin perder tus datos.</p>
+    <div className="cw-choices">{(['new','transcription'] as const).map(mode=>
+      <button key={mode} onClick={()=>choose(mode)}>
+        <svg viewBox="0 0 32 32" width="36" height="36" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true">
+          <path d={mode==='new'?'M6 3h13l7 7v19H6z M19 3v7h7M16 14v10m-5-5h10':
+            'M16 9Q10 5 2 6v19q8-1 14 3 6-4 14-3V6q-8-1-14 3v19M6 12l6 1m-6 4 6 1m8-5 6-1m-6 6 6-1'}/>
+        </svg>
+        <strong>{modes[mode]}</strong>
+        <span>{mode==='new'?'Da forma a un nuevo aventurero, desde su identidad hasta sus recursos.':
+          'Traslada tu personaje actual con su experiencia, equipo y recursos disponibles.'}</span>
+        <b aria-hidden="true">Elegir →</b>
+      </button>)}</div>
+    <p>Vista previa · Los datos de prueba no crean personajes.</p>
+  </section>
+}
+
+function Recovery({a,restore,discard}:{a:Attempt;restore:(review:boolean)=>void;discard:()=>void}) {
+  const [detail,setDetail] = useState(false)
+  const {identity,mode} = a.draft
+  const restricted = a.uncertain || a.origin.kind!=='preview'
+  return <section className="cw-center">
+    <h1>Tienes una ficha sin terminar</h1>
+    <p>{modes[mode]} · Última modificación el {new Date(a.updated).toLocaleString('es-ES')}</p>
+    <article>
+      <h2>{identity.name?.trim() || 'Personaje sin nombre'}</h2>
+      <p>{identity.race?.trim() || 'Raza por indicar'}</p>
+      <p>Paso {steps.indexOf(a.step)+1} de 7 · {sections[a.step][0]} · {a.visited.length} visitados</p>
+      {restricted && <p role="alert">{a.uncertain?'Hay una creación por comprobar.':'El contexto de la sesión ha cambiado.'} Solo puedes revisar esta copia.</p>}
+      {detail && <ul>{steps.map(s=><li key={s}>{sections[s][0]} · {a.pending.includes(s)?'Pendiente':a.visited.includes(s)?'Visitado':'Sin visitar'}</li>)}</ul>}
+      {!restricted && <button className="primary" onClick={()=>restore(false)}>Recuperar borrador</button>}
+      <button onClick={()=>restricted?setDetail(!detail):restore(true)}>{detail?'Ocultar apartados':'Revisar antes de continuar'}</button>
+      <button className="danger" onClick={discard}>Descartar borrador</button>
+    </article>
+  </section>
+}
+
+function Sample({a,update}:{a:Attempt;update:(d:CharacterDraft)=>void}) {
+  const d=a.draft
+  return <article>
+    <h2>Datos de prueba</h2>
+    <p>Estos campos sirven para probar la navegación y la recuperación de la ficha.</p>
+    {a.step==='identity' ? <div className="cw-pair">
+      {(['name','race'] as const).map(field=><label key={field}>{field==='name'?'Nombre':'Raza'}
+        <input autoComplete="off" value={d.identity[field]??''}
+          onChange={e=>update({...d,identity:{...d.identity,[field]:e.target.value}})}/>
+      </label>)}
+    </div> : <label>Nota de prueba compartida entre apartados
+      <textarea rows={3} value={d.identity.biography??''}
+        onChange={e=>update({...d,identity:{...d.identity,biography:e.target.value}})}/>
+    </label>}
+    <details><summary>Modalidad de la ficha</summary>
+      <label>El cambio conserva tus datos
+        <select value={d.mode} onChange={e=>update({...d,mode:e.target.value==='new'?'new':'transcription'})}>
+          <option value="new">Ficha nueva</option><option value="transcription">Transcribir una ficha</option>
+        </select>
+      </label>
+    </details>
+  </article>
+}
+
+type Props = { storage:ReturnType<typeof openDraft>; reopen:()=>void }
+export function CharacterCreation({storage,reopen}:Props) {
+  const {recovery}=storage
+  const [a,setAttempt]=useState<Attempt>()
+  const [left,setLeft]=useState(false)
+  const [saved,setSaved]=useState(recovery.kind!=='unavailable')
+  const [problem,setProblem]=useState('')
+  const dialog=useRef<HTMLDialogElement>(null)
+  const heading=useRef<HTMLHeadingElement>(null)
+  const meaningful=!!a && (recovery.kind==='ready' ||
+    JSON.stringify(a.draft)!==JSON.stringify(createEmptyDraft(a.draft.mode)))
+  const step=a?.step
+  useEffect(()=>{
+    heading.current?.focus({preventScroll:true})
+    window.scrollTo(0,0)
+  },[step,left])
+  useEffect(()=>{
+    if (left || saved || !meaningful) return
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[left,saved,meaningful])
+
+  function change(next:Attempt) {
+    const latest={...next,updated:new Date().toISOString()}
+    setAttempt(latest)
+    setSaved(storage.save(latest))
+  }
+  function exit() {
+    dialog.current?.close()
+    setLeft(true)
+  }
+  function discard() {
+    if (!storage.discard()) return setProblem('No se pudo descartar el borrador. La copia de esta pestaña podría seguir disponible.')
+    exit()
+  }
+  function cancel() {
+    if (!a) return exit()
+    if (!meaningful && storage.discard()) return exit()
+    setProblem('')
+    dialog.current?.showModal()
+  }
+  function keep() {
+    if (a && storage.save(a)) return exit()
+    setSaved(false)
+    setProblem('No se pudo comprobar la última edición. Sigue editando o descarta el borrador.')
+  }
+  useEffect(()=>{
+    function escape(e:KeyboardEvent) {
+      if (e.key==='Escape' && !e.repeat && !left && !dialog.current?.open) cancel()
+    }
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  })
+
+  function panel() {
+    if (left) return <section className="cw-center"><h1 tabIndex={-1} ref={heading}>Vista previa cerrada</h1>
+      <button className="primary" onClick={reopen}>Abrir asistente</button></section>
+    if (!a) {
+      if (recovery.kind==='ready') return <Recovery a={recovery.attempt}
+        restore={review=>review?change(navigate(recovery.attempt,'review')):setAttempt(recovery.attempt)}
+        discard={()=>dialog.current?.showModal()}/>
+      if (recovery.kind!=='absent' && recovery.kind!=='unavailable') return <section className="cw-center">
+        <h1>No se pudo recuperar la ficha</h1><p role="alert">{warning[recovery.kind]} Se conserva hasta que decidas descartarlo.</p>
+        <button className="danger" onClick={()=>dialog.current?.showModal()}>Descartar borrador</button>
+      </section>
+      return <>{!saved && <p role="alert">{warning.unavailable}</p>}
+        <ModeSelection choose={mode=>change(startAttempt(mode,{kind:'preview'}))}/></>
+    }
+    const index=steps.indexOf(a.step)
+    const go=(s:Step,defer=false)=>{if (s!==a.step) change(navigate(a,s,defer))}
+    return <div className="cw-layout">
+      <Navigation a={a} go={go}/>
+      <section className="cw-work">
+        <div className="cw-meta"><strong>{modes[a.draft.mode]}</strong>
+          <span role="status" data-saved={saved}>{saved?'✓ Borrador guardado en esta pestaña':memory}</span>
+        </div>
+        <h1 tabIndex={-1} ref={heading}>{sections[a.step][0]}</h1>
+        <p>{sections[a.step][1]}</p>
+        {a.step==='review'?<article>
+          <h2>{a.draft.identity.name?.trim()||'Personaje sin nombre'}</h2>
+          <p>Vista previa sin validación ni creación definitiva.</p>
+          {steps.slice(0,6).map(s=><button key={s} className="cw-row" onClick={()=>go(s)}>
+            {sections[s][0]} <span>{a.pending.includes(s)?'Pendiente · ':''}Revisar →</span>
+          </button>)}
+        </article>:<Sample a={a} update={draft=>change({...a,draft})}/>}
+        <footer>
+          <button onClick={()=>index?go(steps[index-1]):cancel()}>← Atrás</button>
+          {index<6 && <button className="primary" onClick={()=>go(steps[index+1])}>Continuar →</button>}
+          {index<6 && <button className="later" onClick={()=>go(steps[index+1],true)}>Completar después</button>}
+          {index<6 && a.visited.includes('review') && <button onClick={()=>go('review')}>Volver a revisión</button>}
+        </footer>
+      </section>
+    </div>
+  }
+  return <main className="cw">
+    <header><strong>UROBOROS</strong><span>Crear personaje</span>
+      {!left && <button onClick={cancel}>Cancelar</button>}
+    </header>
+    {panel()}
+    <dialog ref={dialog} aria-labelledby="cw-question" onClose={()=>setProblem('')}>
+      <h2 id="cw-question">{a?'¿Quieres salir de la creación?':'¿Descartar este borrador?'}</h2>
+      <p>{a?(saved?'La copia temporal pertenece a esta pestaña. Puede perderse al cerrarla.':memory):
+        'Esta acción elimina la copia temporal de la vista previa.'}</p>
+      {problem && <p role="alert">{problem}</p>}
+      <button className="primary" onClick={()=>dialog.current?.close()}>{a?'Seguir editando':'Cancelar'}</button>
+      {a && <button onClick={keep}>{saved?'Conservar borrador y salir':'Reintentar conservar y salir'}</button>}
+      <button className="danger" onClick={discard}>Descartar borrador</button>
+    </dialog>
+  </main>
+}
