@@ -25,7 +25,7 @@ async function dimensions(page, selector) {
 test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeout:120000}, async t=>{
   const bin = executable()
   const dir = profile(t)
-  const server = await createServer({server:{host:'127.0.0.1', port:0}})
+  const server = await createServer({cacheDir:'node_modules/.vite-session-strict',server:{host:'127.0.0.1', port:0}})
   t.after(()=>server.close())
   await server.listen()
   const url = new URL(server.resolvedUrls.local[0]).origin
