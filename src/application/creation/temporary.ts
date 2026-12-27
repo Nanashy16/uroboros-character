@@ -124,36 +124,72 @@ export function openDraft(access: () => StorageApi, key = previewKey) {
     expected = null
     recovery = { kind:'unavailable' }
   }
-  const owner = recovery.kind === 'ready' ? recovery.attempt.id : undefined
-  let bound = owner
+  let bound = recovery.kind === 'ready' ? recovery.attempt.id : undefined
+  let uncertain = false
+  let conflict = false
+  let failure: 'unavailable' | 'failed' | undefined
+
+  // Solo tras removeItem sin verificación se admite encontrar la clave ausente.
+  // Una copia distinta invalida esta instancia incluso si después desaparece.
+  function matches(current: string | null) {
+    if (current === expected || (uncertain && current === null)) return true
+    conflict = true
+    return false
+  }
+
   return {
     recovery,
-    save(a: Attempt) {
+    get issue() {
+      if (conflict) return 'conflict'
+      if (uncertain) return 'uncertain'
+      return failure
+    },
+    save(a: Attempt, { explicit = false } = {}) {
+      if (closed || conflict || (uncertain && !explicit)) return false
       try {
-        if (closed || !['ready','absent','unavailable'].includes(recovery.kind) ||
+        if (!['ready','absent','unavailable'].includes(recovery.kind) ||
             (bound && a.id !== bound) || !valid(a)) return false
         const data = JSON.stringify(a)
         const storage = access()
-        if (storage.getItem(key) !== expected) return false
-        if (expected !== data) storage.setItem(key,data)
+        const current = storage.getItem(key)
+        if (!matches(current)) return false
+        if (current !== data) storage.setItem(key,data)
         expected = data
         bound = a.id
         const stored = storage.getItem(key)
-        return stored === data && decode(stored).kind === 'ready'
+        if (!matches(stored) || stored !== data || decode(stored).kind !== 'ready') return false
+        uncertain = false
+        failure = undefined
+        return true
       } catch { return false }
     },
     discard() {
-      if (closed) return false
+      if (closed || conflict) return false
       try {
         if (expected !== null) {
           const storage = access()
-          if (storage.getItem(key) !== expected) return false
-          storage.removeItem(key)
-          if (storage.getItem(key) !== null) return false
+          const current = storage.getItem(key)
+          if (!matches(current)) return false
+          if (current !== null) {
+            failure = 'failed'
+            try { storage.removeItem(key) } catch { return false }
+            uncertain = true
+            const remaining = storage.getItem(key)
+            if (!matches(remaining)) return false
+            if (remaining !== null) {
+              uncertain = false
+              return false
+            }
+          }
         }
         closed = true
+        uncertain = false
+        failure = undefined
         return true
-      } catch { return false }
+      } catch {
+        failure = 'unavailable'
+        return false
+      }
     },
   }
 }

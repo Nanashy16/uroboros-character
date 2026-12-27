@@ -122,3 +122,87 @@ for(const problem of ['ausente','acceso','lectura','cuota','escritura','eliminac
     assert.equal(navigate(a,'attributes').draft.identity.name,'Sigo aquí')
   })
 }
+
+function uncertainRemoval(){
+  const m=memory(), a=fresh(), store=openDraft(()=>m)
+  a.draft.identity.name='Antes'
+  assert.ok(store.save(a))
+  assert.equal(m.getItem(previewKey),JSON.stringify(a))
+  const get=m.getItem, remove=m.removeItem
+  let removals=0, fail=false
+  m.removeItem=k=>{removals++;remove(k);fail=true}
+  m.getItem=k=>{
+    if(fail){fail=false;throw Error('lectura posterior')}
+    return get(k)
+  }
+  assert.equal(store.discard(),false)
+  assert.equal(m.getItem(previewKey),null)
+  assert.equal(m.getItem('other'),'untouched')
+  assert.equal(removals,1)
+  return {a,store,m,removals:()=>removals}
+}
+
+test('INC-C1-01 P-C1-81/82/84/85 · conservar expresamente la edición más reciente',()=>{
+  const {a,store,m,removals}=uncertainRemoval()
+  a.draft.identity.name='Después'
+  assert.equal(store.save(a),false)
+  assert.equal(m.writes(),1)
+  assert.equal(store.save(a,{explicit:true}),true)
+  assert.equal(m.getItem(previewKey),JSON.stringify(a))
+  assert.deepEqual(openDraft(()=>m).recovery.attempt,a)
+  assert.equal(m.writes(),2)
+  assert.equal(removals(),1)
+})
+
+test('INC-C1-01 P-C1-83/90 · confirmar ausencia sin repetir remove ni resucitar',()=>{
+  const {a,store,m,removals}=uncertainRemoval()
+  assert.equal(store.discard(),true)
+  assert.equal(store.save(a,{explicit:true}),false)
+  assert.equal(store.save(a),false)
+  assert.equal(m.getItem(previewKey),null)
+  assert.equal(removals(),1)
+  assert.equal(m.writes(),1)
+})
+
+test('INC-C1-01 P-C1-86/87/88 · una copia distinta bloquea ambas operaciones',()=>{
+  const {a,store,m,removals}=uncertainRemoval()
+  const other=JSON.stringify(fresh())
+  m.setItem(previewKey,other)
+  assert.equal(store.discard(),false)
+  assert.equal(store.issue,'conflict')
+  assert.equal(store.save(a,{explicit:true}),false)
+  assert.equal(m.getItem(previewKey),other)
+  assert.equal(removals(),1)
+  assert.equal(m.writes(),2)
+  m.values.delete(previewKey)
+  assert.equal(store.save(a,{explicit:true}),false)
+  assert.equal(m.getItem(previewKey),null)
+})
+
+test('INC-C1-01 P-C1-89 · lecturas fallidas persistentes y recuperación posterior',()=>{
+  const {a,store,m,removals}=uncertainRemoval()
+  const get=m.getItem
+  m.getItem=()=>{throw Error('sin acceso')}
+  assert.equal(store.save(a,{explicit:true}),false)
+  assert.equal(store.discard(),false)
+  assert.equal(store.issue,'uncertain')
+  assert.equal(m.writes(),1)
+  assert.equal(removals(),1)
+  m.getItem=get
+  assert.ok(store.save(a,{explicit:true}))
+  assert.equal(store.issue,undefined)
+  assert.equal(m.getItem('other'),'untouched')
+})
+
+test('INC-C1-01 · remove sin efecto mantiene la copia y admite nuevo descarte',()=>{
+  const m=memory(), store=openDraft(()=>m), a=fresh()
+  assert.ok(store.save(a))
+  const remove=m.removeItem
+  m.removeItem=()=>{}
+  assert.equal(store.discard(),false)
+  assert.equal(store.issue,'failed')
+  assert.equal(m.getItem(previewKey),JSON.stringify(a))
+  m.removeItem=remove
+  assert.ok(store.discard())
+  assert.equal(m.getItem(previewKey),null)
+})

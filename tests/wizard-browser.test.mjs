@@ -41,15 +41,19 @@ async function layout(page,width,height){
   assert.deepEqual(result,{fits:true,touch:true,overlaps:[],compact:width<=1024,actions:true},width+'×'+height)
 }
 
-test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{timeout:120000},async t=>{
-  const bin=executable()
+async function wizardServer(t){
   const server=await createServer({cacheDir:'node_modules/.vite-c1',logLevel:'error',server:{port:0,host:'127.0.0.1'},
     plugins:[{name:'entrada-de-prueba',configureServer(server){
       server.middlewares.use((req,res,next)=>{if(req.url==='/')req.url='/creacion.html';next()})
     }}]})
   await server.listen()
   t.after(()=>server.close())
-  const url=new URL(server.resolvedUrls.local[0]).origin
+  return new URL(server.resolvedUrls.local[0]).origin
+}
+
+test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{timeout:120000},async t=>{
+  const bin=executable()
+  const url=await wizardServer(t)
   await session(profile(t),async tab=>{
     const p=await tab(url)
     const ready='document.querySelector(".cw-choices button")'
@@ -193,5 +197,118 @@ test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{ti
     await tap(check,'header button')
     await tap(check,'dialog .danger')
     assert.deepEqual(await q(read),before)
+  },bin)
+})
+
+test('INC-C1-01/02 · Chrome P-C1-81 a 100, consulta y descarte sin alterar personajes',{timeout:120000},async t=>{
+  const bin=executable(), url=await wizardServer(t)
+  await session(profile(t),async tab=>{
+    const p=await tab(url)
+    await wait(p,'document.querySelector(".cw-choices button")')
+    const db=`import('/src/infrastructure/local/character-repository.ts').then(async api=>{
+      const repo=api.createIndexedDbCharacterRepository()
+      return [await repo.getActiveCharacterId(),await repo.list(),await repo.list('trash')]
+    })`
+    await p(`import('/src/infrastructure/local/character-repository.ts').then(async api=>{
+      const repo=api.createIndexedDbCharacterRepository()
+      await repo.save(${JSON.stringify(character('A'))},null)
+      await repo.setActiveCharacterId('A')
+    })`)
+    const original=await p(db)
+    assert.equal(original[0],'A')
+    await tap(p,'.cw-choices button')
+    await p('document.querySelector("input").focus()')
+    await p.command('Input.insertText',{text:'Elara'})
+    await tap(p,'footer .later')
+    await p('document.querySelector("textarea").focus()')
+    await p.command('Input.insertText',{text:'Mi nota'})
+    const initial=await p(raw)
+    const snapshot=JSON.parse(initial)
+    assert.equal(snapshot.step,'attributes')
+    assert.deepEqual(snapshot.pending,['identity'])
+    await p.command('Page.addScriptToEvaluateOnNewDocument',{source:`{
+      window.counts=[0,0]
+      const proto=Storage.prototype
+      const {setItem,removeItem,getItem}=proto
+      let fail=false
+      proto.setItem=function(k,v){
+        if(k===${key})counts[0]++
+        return setItem.call(this,k,v)
+      }
+      proto.removeItem=function(k){
+        removeItem.call(this,k)
+        if(k===${key}){counts[1]++;fail=true}
+      }
+      proto.getItem=function(k){
+        if(fail&&k===${key}){fail=false;throw Error('verificación')}
+        return getItem.call(this,k)
+      }
+    }`})
+    async function reload(){
+      await p('window.previousDocument=true')
+      await p.command('Page.reload')
+      await wait(p,'!window.previousDocument && document.querySelector("article [aria-expanded]")')
+    }
+    const review='article [aria-expanded]'
+    const unchanged=async expected=>{
+      assert.equal(await p(raw),expected)
+      assert.deepEqual(await p('counts'),[0,0])
+    }
+    await reload()
+    await tap(p,review)
+    await unchanged(initial)
+    assert.equal(await p('document.querySelectorAll("input,textarea,select").length'),0)
+    assert.match(await p('document.body.innerText'),/Solo lectura/)
+    assert.match(await p('document.body.innerText'),/Mi nota/)
+    await tap(p,review)
+    await unchanged(initial)
+    assert.equal(await p('document.querySelector("article [aria-expanded]").ariaExpanded'),'false')
+    await tap(p,review)
+    await reload()
+    await unchanged(initial)
+    for(const delta of [{uncertain:true},{origin:{kind:'selected',id:'A',revision:1}}]){
+      const other=JSON.stringify({...snapshot,...delta})
+      await p('sessionStorage.setItem('+key+','+JSON.stringify(other)+')')
+      await reload()
+      await tap(p,review)
+      assert.equal(await p('!!document.querySelector("article .primary")'),false)
+      assert.match(await p('document.body.innerText'),/Solo lectura/)
+      await tap(p,review)
+      await unchanged(other)
+    }
+    await p('sessionStorage.setItem('+key+','+JSON.stringify(initial)+')')
+    await reload()
+    await tap(p,review)
+    await tap(p,'article .primary')
+    await unchanged(initial)
+    assert.equal(await p('document.querySelector("textarea").value'),'Mi nota')
+    assert.equal(await p('document.querySelector("progress").value'),2)
+    assert.deepEqual(await p(db),original)
+    async function remove(){
+      await tap(p,'header button')
+      await tap(p,'dialog .danger')
+      assert.equal(await p(modal),true)
+      assert.match(await p('document.querySelector("dialog [role=alert]").textContent'),/verificar el descarte/)
+      assert.equal(await p(raw),null)
+      assert.equal(await p('document.querySelector("[role=status]").dataset.saved'),'false')
+    }
+    await remove()
+    await tap(p,'dialog .primary')
+    await p('document.querySelector("textarea").focus()')
+    await p.command('Input.insertText',{text:'Cambio'})
+    const latest=await p('document.querySelector("textarea").value')
+    assert.match(latest,/Cambio/)
+    assert.deepEqual(await p('counts'),[0,1])
+    await tap(p,'[data-restore]')
+    assert.equal(await p(value+'.draft.identity.biography'),latest)
+    assert.equal(await p(value+'.id'),snapshot.id)
+    assert.equal(await p('document.querySelector("[role=status]").dataset.saved'),'true')
+    assert.deepEqual(await p('counts'),[1,1])
+    await remove()
+    await tap(p,'dialog .danger')
+    assert.equal(await p(modal),false)
+    assert.deepEqual(await p('counts'),[1,2])
+    assert.equal(await p(raw),null)
+    assert.deepEqual(await p(db),original)
   },bin)
 })

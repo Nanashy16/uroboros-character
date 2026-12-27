@@ -41,22 +41,34 @@ function ModeSelection({choose}:{choose:(mode:Mode)=>void}) {
   </section>
 }
 
-function Recovery({a,restore,discard}:{a:Attempt;restore:(review:boolean)=>void;discard:()=>void}) {
+function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>void}) {
   const [detail,setDetail] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(()=>{
+    if (detail) title.current?.focus()
+  },[detail])
   const {identity,mode} = a.draft
   const restricted = a.uncertain || a.origin.kind!=='preview'
   return <section className="cw-center">
-    <h1>Tienes una ficha sin terminar</h1>
+    <h1 ref={title} tabIndex={-1}>{detail?'Consulta del borrador':'Tienes una ficha sin terminar'}</h1>
     <p>{modes[mode]} · Última modificación el {new Date(a.updated).toLocaleString('es-ES')}</p>
     <article>
       <h2>{identity.name?.trim() || 'Personaje sin nombre'}</h2>
       <p>{identity.race?.trim() || 'Raza por indicar'}</p>
       <p>Paso {steps.indexOf(a.step)+1} de 7 · {sections[a.step][0]} · {a.visited.length} visitados</p>
       {restricted && <p role="alert">{a.uncertain?'Hay una creación por comprobar.':'El contexto de la sesión ha cambiado.'} Solo puedes revisar esta copia.</p>}
-      {detail && <ul>{steps.map(s=><li key={s}>{sections[s][0]} · {a.pending.includes(s)?'Pendiente':a.visited.includes(s)?'Visitado':'Sin visitar'}</li>)}</ul>}
-      {!restricted && <button className="primary" onClick={()=>restore(false)}>Recuperar borrador</button>}
-      <button onClick={()=>restricted?setDetail(!detail):restore(true)}>{detail?'Ocultar apartados':'Revisar antes de continuar'}</button>
-      <button className="danger" onClick={discard}>Descartar borrador</button>
+      {detail && <>
+        <strong>Solo lectura</strong>
+        <p>{identity.biography?.trim() || 'Sin nota de prueba'}</p>
+        <ul>{steps.map(s=><li key={s}>{sections[s][0]} · {a.pending.includes(s)?'Pendiente':a.visited.includes(s)?'Visitado':'Sin visitar'}</li>)}</ul>
+      </>}
+      {!restricted && <button className="primary" onClick={restore}>Recuperar borrador</button>}
+      <button ref={toggle} aria-expanded={detail} onClick={()=>{
+        if (detail) toggle.current?.focus()
+        setDetail(!detail)
+      }}>{detail?'Volver a recuperación':'Revisar antes de continuar'}</button>
+      {!detail && <button className="danger" onClick={discard}>Descartar borrador</button>}
     </article>
   </section>
 }
@@ -92,6 +104,11 @@ export function CharacterCreation({storage,reopen}:Props) {
   const [left,setLeft]=useState(false)
   const [saved,setSaved]=useState(recovery.kind!=='unavailable')
   const [problem,setProblem]=useState('')
+  const [issue,setIssue]=useState(storage.issue)
+  const notice = issue==='conflict' ? 'Hay otra copia en esta pestaña. No se modificará. Tu edición sigue en memoria.' :
+    issue==='uncertain' ? 'No se pudo verificar el descarte. Tu edición sigue en memoria. Puedes conservarla de nuevo o reintentar el descarte.' :
+    issue==='failed' ? 'No se pudo eliminar el borrador. Puedes volver a intentarlo.' :
+    issue==='unavailable' ? 'No se pudo comprobar el estado del borrador. Reinténtalo cuando vuelva el acceso.' : ''
   const dialog=useRef<HTMLDialogElement>(null)
   const heading=useRef<HTMLHeadingElement>(null)
   const meaningful=!!a && (recovery.kind==='ready' ||
@@ -102,35 +119,42 @@ export function CharacterCreation({storage,reopen}:Props) {
     window.scrollTo(0,0)
   },[step,left])
   useEffect(()=>{
-    if (left || saved || !meaningful) return
+    if (left || saved || (!meaningful && !issue)) return
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
     window.addEventListener('beforeunload',warn)
     return ()=>window.removeEventListener('beforeunload',warn)
-  },[left,saved,meaningful])
+  },[left,saved,meaningful,issue])
 
   function change(next:Attempt) {
     const latest={...next,updated:new Date().toISOString()}
     setAttempt(latest)
     setSaved(storage.save(latest))
+    setIssue(storage.issue)
   }
   function exit() {
     dialog.current?.close()
     setLeft(true)
   }
   function discard() {
-    if (!storage.discard()) return setProblem('No se pudo descartar el borrador. La copia de esta pestaña podría seguir disponible.')
-    exit()
+    if (storage.discard()) return exit()
+    setSaved(false)
+    setIssue(storage.issue)
+    setProblem('')
+    if (!dialog.current?.open) dialog.current?.showModal()
   }
   function cancel() {
-    if (!a) return exit()
-    if (!meaningful && storage.discard()) return exit()
+    if (!a && !issue) return exit()
+    if (a && !meaningful && !issue) return discard()
     setProblem('')
     dialog.current?.showModal()
   }
-  function keep() {
-    if (a && storage.save(a)) return exit()
-    setSaved(false)
-    setProblem('No se pudo comprobar la última edición. Sigue editando o descarta el borrador.')
+  function keep(leave: boolean) {
+    if (!a) return
+    const verified=storage.save(a,{explicit:true})
+    setSaved(verified)
+    setIssue(storage.issue)
+    if (verified && leave) return exit()
+    setProblem(verified?'':'No se pudo comprobar la última edición.')
   }
   useEffect(()=>{
     function escape(e:KeyboardEvent) {
@@ -148,7 +172,7 @@ export function CharacterCreation({storage,reopen}:Props) {
       <button className="primary" onClick={reopen}>Abrir asistente</button></section>
     if (!a) {
       if (recovery.kind==='ready') return <Recovery a={recovery.attempt}
-        restore={review=>review?change(navigate(recovery.attempt,'review')):setAttempt(recovery.attempt)}
+        restore={()=>setAttempt(recovery.attempt)}
         discard={()=>dialog.current?.showModal()}/>
       if (recovery.kind!=='absent' && recovery.kind!=='unavailable') return <section className="cw-center">
         <h1>No se pudo recuperar la ficha</h1><p role="alert">{warning[recovery.kind]} Se conserva hasta que decidas descartarlo.</p>
@@ -163,8 +187,9 @@ export function CharacterCreation({storage,reopen}:Props) {
       <Navigation a={a} go={go}/>
       <section className="cw-work">
         <div className="cw-meta"><strong>{modes[a.draft.mode]}</strong>
-          <span role="status" data-saved={saved}>{saved?'✓ Borrador guardado en esta pestaña':memory}</span>
+          <span role="status" data-saved={saved}>{saved?'✓ Borrador guardado en esta pestaña':notice || memory}</span>
         </div>
+        {issue==='uncertain' && <button data-restore onClick={()=>keep(false)}>Conservar de nuevo en esta pestaña</button>}
         <h1 tabIndex={-1} ref={heading}>{sections[a.step][0]}</h1>
         <p>{sections[a.step][1]}</p>
         {a.step==='review'?<article>
@@ -187,15 +212,18 @@ export function CharacterCreation({storage,reopen}:Props) {
     <header><strong>UROBOROS</strong><span>Crear personaje</span>
       {!left && <button onClick={cancel}>Cancelar</button>}
     </header>
+    {!left && !a && notice && <p role="alert">{notice}</p>}
     {panel()}
     <dialog ref={dialog} aria-labelledby="cw-question" onClose={()=>setProblem('')}>
       <h2 id="cw-question">{a?'¿Quieres salir de la creación?':'¿Descartar este borrador?'}</h2>
       <p>{a?(saved?'La copia temporal pertenece a esta pestaña. Puede perderse al cerrarla.':memory):
         'Esta acción elimina la copia temporal de la vista previa.'}</p>
-      {problem && <p role="alert">{problem}</p>}
+      {(notice || problem) && <p role="alert">{notice || problem}</p>}
       <button className="primary" onClick={()=>dialog.current?.close()}>{a?'Seguir editando':'Cancelar'}</button>
-      {a && <button onClick={keep}>{saved?'Conservar borrador y salir':'Reintentar conservar y salir'}</button>}
-      <button className="danger" onClick={discard}>Descartar borrador</button>
+      {a && issue!=='conflict' && <button onClick={()=>keep(true)}>{saved?'Conservar borrador y salir':'Reintentar conservar y salir'}</button>}
+      {issue==='conflict' ?
+        <button className="danger" onClick={exit}>Salir sin guardar mi copia en memoria</button> :
+        <button className="danger" onClick={discard}>{issue==='uncertain'?'Reintentar descarte':'Descartar borrador'}</button>}
     </dialog>
   </main>
 }
