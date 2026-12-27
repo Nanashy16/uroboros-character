@@ -268,3 +268,21 @@ La aprobación cubre el diseño general. La entrega A implementa únicamente el 
 - DT-05.14. A cubre el modelo, B la persistencia y sesión, C la experiencia de creación. Cada entrega requiere auditoría independiente y autorización expresa de fusión.
 - DT-05.15. Reutilizar lógica y futuros componentes. Edición integral aplazada.
 - DT-05.16 (A y futuro). Admitir elementos ausentes de los catálogos y conservar instancias independientes, incluidas personalizaciones y creaciones del máster. Una futura referencia opcional a una definición deberá permitir actualizar catálogos sin sobrescribir instancias ni reconstruir personajes. Vinculación, migración y actualización automática aplazadas.
+
+## F03-T05.C · Decisiones visuales aprobadas por el propietario en la planificación
+
+El acuerdo cubre C1, C2 y C3. C1 solo habilita la previsualización local. Los accesos y la confirmación definitivos siguen pendientes.
+
+- DV-01 (C1). Asistente a pantalla completa separado de la ficha activa.
+- DV-02 (C1). Conservar la estética oscura y dorada.
+- DV-03 (C1). Navegación lateral en ordenador y compacta en tablet y móvil.
+- DV-04 (C1–C3). Aplazamiento explícito con «Completar después». La creación definitiva exigirá todos los campos obligatorios.
+- DV-05 (C1 y C2). Preparar tarjetas desplegables. Habilidades, equipo, inventario y capacidades se desarrollarán en C2.
+- DV-06 (C2). Diferenciar valores manuales, calculados, opcionales, personalizados y de catálogo.
+- DV-07 (C2). Modificadores avanzados contraídos inicialmente.
+- DV-08 (C2). Confirmación rápida de ceros y máximos sin sobrescribir datos silenciosamente.
+- DV-09 (C2). Representar por separado salmos completos y milagros individuales.
+- DV-10 (C1 y C2). Acceso directo desde revisión a los seis apartados previos. La revisión de datos completos corresponde a C2.
+- DV-11 (C1). Conservar y salir solo tras verificar que se puede recuperar la última versión.
+- DV-12 (C3). Abrir Partida después de una creación confirmada.
+- DV-13. Entregas independientes C1, C2 y C3 con auditoría y autorización expresa antes de cada fusión.
