@@ -226,6 +226,7 @@ test('INC-C1-01/02 · Chrome P-C1-81 a 100, consulta y descarte sin alterar pers
     const snapshot=JSON.parse(initial)
     assert.equal(snapshot.step,'attributes')
     assert.deepEqual(snapshot.pending,['identity'])
+    await p.command('Page.enable')
     await p.command('Page.addScriptToEvaluateOnNewDocument',{source:`{
       window.counts=[0,0]
       const proto=Storage.prototype

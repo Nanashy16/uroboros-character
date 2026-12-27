@@ -189,7 +189,7 @@ export function CharacterCreation({storage,reopen}:Props) {
         <div className="cw-meta"><strong>{modes[a.draft.mode]}</strong>
           <span role="status" data-saved={saved}>{saved?'✓ Borrador guardado en esta pestaña':notice || memory}</span>
         </div>
-        {issue==='uncertain' && <button data-restore onClick={()=>keep(false)}>Conservar de nuevo en esta pestaña</button>}
+        {issue==='uncertain' && <p><button data-restore onClick={()=>keep(false)}>Conservar de nuevo en esta pestaña</button></p>}
         <h1 tabIndex={-1} ref={heading}>{sections[a.step][0]}</h1>
         <p>{sections[a.step][1]}</p>
         {a.step==='review'?<article>
@@ -216,8 +216,8 @@ export function CharacterCreation({storage,reopen}:Props) {
     {panel()}
     <dialog ref={dialog} aria-labelledby="cw-question" onClose={()=>setProblem('')}>
       <h2 id="cw-question">{a?'¿Quieres salir de la creación?':'¿Descartar este borrador?'}</h2>
-      <p>{a?(saved?'La copia temporal pertenece a esta pestaña. Puede perderse al cerrarla.':memory):
-        'Esta acción elimina la copia temporal de la vista previa.'}</p>
+      {!notice && <p>{a?(saved?'La copia temporal pertenece a esta pestaña. Puede perderse al cerrarla.':memory):
+        'Esta acción elimina la copia temporal de la vista previa.'}</p>}
       {(notice || problem) && <p role="alert">{notice || problem}</p>}
       <button className="primary" onClick={()=>dialog.current?.close()}>{a?'Seguir editando':'Cancelar'}</button>
       {a && issue!=='conflict' && <button onClick={()=>keep(true)}>{saved?'Conservar borrador y salir':'Reintentar conservar y salir'}</button>}
