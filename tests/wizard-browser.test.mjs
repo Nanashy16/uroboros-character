@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { executable, profile, session } from './helpers/chrome.mjs'
+import { character } from './helpers/creation-input.mjs'
 import { previewKey } from '../src/application/creation/temporary.ts'
 
 async function wait(page,expression){
@@ -101,8 +102,9 @@ test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{ti
     const previous=await p(value)
     assert.ok(previous.draft.identity.name.includes('Sol'))
     const reload=async()=>{
+      await p('window.previousDocument=true')
       await p.command('Page.reload')
-      await wait(p,'document.querySelector("h1")?.textContent==="Tienes una ficha sin terminar"')
+      await wait(p,'!window.previousDocument && document.querySelector("h1")?.textContent==="Tienes una ficha sin terminar"')
     }
     await reload()
     assert.deepEqual(await p(value),previous)
@@ -171,5 +173,25 @@ test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{ti
     await tap(p,'header button')
     await tap(p,'dialog .danger')
     assert.deepEqual(await p('indexedDB.databases()'),[])
+
+    // Solo el banco de pruebas prepara una ficha en el perfil desechable.
+    const read='Promise.all([repo.getActiveCharacterId(),repo.list(),repo.list("trash")])'
+    await q(`(async()=>{
+      const api=await import('/src/infrastructure/local/character-repository.ts')
+      window.repo=api.createIndexedDbCharacterRepository()
+      await repo.save(${JSON.stringify(character('original'))},null)
+      await repo.setActiveCharacterId('original')
+    })()`)
+    const before=await q(read)
+    assert.equal(before[0],'original')
+    const check=await tab(url)
+    await wait(check,ready)
+    await tap(check,'.cw-choices button')
+    await check('document.querySelector("input").focus()')
+    await check.command('Input.insertText',{text:'Otra ficha'})
+    await tap(check,'footer .primary')
+    await tap(check,'header button')
+    await tap(check,'dialog .danger')
+    assert.deepEqual(await q(read),before)
   },bin)
 })
