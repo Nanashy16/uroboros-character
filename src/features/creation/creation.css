@@ -145,3 +145,25 @@
   .cw-work,.cw-center,.cw nav { padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right)) }
   .cw nav { padding-inline:max(5%,env(safe-area-inset-left),env(safe-area-inset-right)) }
 }
+.cw-form,.cw-form section,.cw-card[open],.cw-work article section {display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+.cw-form h2 {margin-top:.65rem}
+.cw .cw-card {margin:0;padding:.6rem 1rem;border:1px solid var(--line);border-radius:10px;background:#161616}
+.cw .cw-card[open] {padding-bottom:1rem}
+.cw .cw-card > :not(summary) {margin-block:.45rem}
+.cw .cw-card summary {font-weight:600}
+.cw .cw-form button {justify-self:start}
+.cw .cw-form input[aria-invalid=true] {border-color:#ffaaa4}
+.cw-value {white-space:pre-wrap;min-width:0}
+.cw-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.cw-stats div {border:1px solid var(--line);padding:.75rem;border-radius:.6rem}
+.cw-stats strong {font-size:1.55rem;color:var(--gold)}
+.cw-work article section {border-bottom:1px solid var(--line);padding:1rem 0}
+.cw-work article section details {margin-top:0}
+.cw-work :is(input,textarea,select,button){scroll-margin-block:15vh}
+@media(max-width:767px){
+  .cw-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw .cw-card {padding-inline:.6rem}
+  .cw footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cw footer button:nth-child(n+3){grid-column:1/-1}
+  .cw :is(input,textarea,select){font-size:1rem}
+}

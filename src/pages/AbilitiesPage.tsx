@@ -2,8 +2,25 @@ import MasteriesSection from '../components/MasteriesSection'
 import TalentsSection from '../components/TalentsSection'
 import PsalmCard from '../components/PsalmCard'
 
+import { getMasteryById } from '../domain/uroboros/catalog/masteries'
+import { getTalentById } from '../domain/uroboros/catalog/talents'
+import type { CharacterAbility } from '../domain/uroboros/abilities'
 import type { Character } from '../domain/uroboros/character'
 import { psalmsCatalog } from '../domain/uroboros/catalog/miracles'
+
+function Additional({title,items}:{title:string;items:CharacterAbility[]}){
+  if (!items.length) return null
+  return <section className="dashboard-section">
+    <h2>{title} ({items.length})</h2>
+    {items.map(item=><details key={item.id}>
+      <summary>{item.name}</summary>
+      {item.description && <p>{item.description}</p>}
+      {item.requirements && <p>Requisitos · {item.requirements}</p>}
+      {item.actionType && <p>Acción · {item.actionType}</p>}
+      {item.source && <p>Fuente · {item.source}</p>}
+    </details>)}
+  </section>
+}
 
 function AbilitiesPage({ character }: { character: Character }) {
   const acquiredTalentIds = character.talents.map(({ id }) =>
@@ -46,13 +63,15 @@ function AbilitiesPage({ character }: { character: Character }) {
         talentIds={acquiredTalentIds}
       />
 
+      <Additional title="Talentos personalizados" items={character.talents.filter((_,i)=>!getTalentById(acquiredTalentIds[i]))}/>
+      <Additional title="Milagros individuales" items={character.miracles.filter(m=>!psalmsCatalog.some(p=>p.id===m.id))}/>
       {/* MILAGROS DE KOR */}
 
       <section className="dashboard-section">
 
         <div className="section-heading">
           <h2>
-            Milagros de Kor
+            Salmos de Kor
           </h2>
         </div>
 
@@ -76,6 +95,7 @@ function AbilitiesPage({ character }: { character: Character }) {
 
       </section>
 
+      <Additional title="Maestrías personalizadas" items={character.masteries.filter(m=>!getMasteryById(m.id))}/>
       {/* MAESTRÍAS */}
 
       <MasteriesSection

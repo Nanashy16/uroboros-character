@@ -90,7 +90,7 @@ function checkFields(c: Character, issues: DraftIssue[]) {
       const known = catalogs[key].some(item => item.id === (key === 'talents' ? canonical(id) : id))
       if (!known) issues.push({
         path: key + '[' + i + '].id', code: 'MANUAL_ABILITY', severity: 'warning', kind: 'compatibility',
-        message: 'Se conserva esta capacidad manual aunque la pantalla actual no la muestre.',
+        message: 'Capacidad personalizada. Revisa sus efectos con el máster.',
       })
     })
   }
@@ -102,11 +102,24 @@ function checkFields(c: Character, issues: DraftIssue[]) {
   }
 }
 
+export function validateDraftStructure(draft:CharacterDraft,id:string) {
+  const {resources, combat, ...fields}=draft
+  Reflect.deleteProperty(fields,'mode')
+  // Los cuatro ceros internos solo completan la entrada del motor. Nunca se publican.
+  function resource(input: CharacterDraft['resources']['health']) {
+    return { maximum: 0, ...input, current: input?.current === 'maximum' ? 0 : input?.current }
+  }
+  return validateCharacter({
+    id, ...fields, combat: { initiative: 0, dodge: 0, ...combat },
+    resources: { ...resources, health: resource(resources?.health), mana: resource(resources?.mana) },
+  })
+}
+
 export function buildCharacterFromDraft(draft: CharacterDraft, id: string): BuildResult {
   if (!draft || typeof draft !== 'object') {
     return structural([{ path: '', code: 'INVALID_TYPE', message: 'Falta el borrador.' }])
   }
-  const { mode, resources, combat, ...fields } = draft
+  const { mode, resources, combat } = draft
   const reserved = [
     [draft, 'id', 'id'], [combat, 'initiative', 'combat.initiative'], [combat, 'dodge', 'combat.dodge'],
     [resources?.health, 'maximum', 'resources.health.maximum'],
@@ -120,14 +133,7 @@ export function buildCharacterFromDraft(draft: CharacterDraft, id: string): Buil
   if (mode !== 'new' && mode !== 'transcription') {
     return structural([{ path: 'mode', code: 'INVALID_TYPE', message: 'Elige una modalidad de creación.' }])
   }
-  // Los cuatro ceros internos solo completan la entrada del motor. Nunca se publican.
-  function resource(input: CharacterDraft['resources']['health']) {
-    return { maximum: 0, ...input, current: input?.current === 'maximum' ? 0 : input?.current }
-  }
-  const initial = validateCharacter({
-    id, ...fields, combat: { initiative: 0, dodge: 0, ...combat },
-    resources: { ...resources, health: resource(resources?.health), mana: resource(resources?.mana) },
-  })
+  const initial=validateDraftStructure(draft,id)
   if (!initial.valid) return structural(initial.errors)
   const c = structuredClone(initial.value)
   const issues: DraftIssue[] = []
