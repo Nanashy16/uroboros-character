@@ -27,16 +27,17 @@ async function layout(page,width,height){
   await page.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
   const result=await page(`(async()=>{
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
-    const boxes=[...document.querySelectorAll('button,select,input,textarea,summary')].map(e=>e.getBoundingClientRect()).filter(b=>b.width)
+    const boxes=[...document.querySelectorAll('button,select,input,textarea,summary')].filter(e=>e.checkVisibility())
+      .map(e=>({label:e.outerHTML.slice(0,65),...e.getBoundingClientRect().toJSON()}))
     return {
       fits:document.documentElement.scrollWidth<=innerWidth,
       touch:boxes.every(b=>b.height>=44&&b.width>=44),
-      separate:boxes.every((a,i)=>boxes.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)),
+      overlaps:boxes.flatMap((a,i)=>boxes.slice(i+1).filter(b=>a.right>b.left&&b.right>a.left&&a.bottom>b.top&&b.bottom>a.top).map(b=>[a.label,b.label])),
       compact:!!document.querySelector('nav select')?.offsetWidth,
       actions:[...document.querySelectorAll('footer button')].every(b=>b.offsetTop+b.offsetHeight<=document.documentElement.scrollHeight),
     }
   })()`)
-  assert.deepEqual(result,{fits:true,touch:true,separate:true,compact:width<=1024,actions:true},width+'×'+height)
+  assert.deepEqual(result,{fits:true,touch:true,overlaps:[],compact:width<=1024,actions:true},width+'×'+height)
 }
 
 test('Asistente aislado · Chrome real, teclado, recuperación y geometría',{timeout:120000},async t=>{

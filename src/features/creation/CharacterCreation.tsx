@@ -134,7 +134,10 @@ export function CharacterCreation({storage,reopen}:Props) {
   }
   useEffect(()=>{
     function escape(e:KeyboardEvent) {
-      if (e.key==='Escape' && !e.repeat && !left && !dialog.current?.open) cancel()
+      if (e.key==='Escape' && !e.repeat && !left && !dialog.current?.open) {
+        e.preventDefault()
+        cancel()
+      }
     }
     window.addEventListener('keydown',escape)
     return ()=>window.removeEventListener('keydown',escape)
