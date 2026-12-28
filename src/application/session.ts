@@ -1,3 +1,5 @@
+import { createTrashCoordinator, type CreationGuard } from './trash-coordinator.ts'
+import type { TrashPort } from './trash'
 import { buildCharacterFromDraft } from './creation/build.ts'
 import type { CharacterDraft } from './creation/draft'
 import type { CreationOrigin, CreationPort, CreationResult } from './creation/transition'
@@ -28,6 +30,8 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   let started = false
   let locked = false
   let closing = false
+  let resumeTrash: (() => Promise<void>) | undefined
+  let closeTrash: (() => void) | undefined
   let revalidate = false
   let wake: (() => void) | undefined
   let closed = false
@@ -103,6 +107,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   }
 
   function resume() {
+    if (resumeTrash) return resumeTrash()
     if (locked) { revalidate = true; return }
     if (!started || closed || blocked()) return
     if (sending) checkAfterSave = true
@@ -192,6 +197,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   async function dispose() {
     closing = true
     listeners.clear()
+    if (closeTrash) return closeTrash()
     if (locked) return
     if (confirmed && (operation || changed())) {
       locked = true
@@ -332,6 +338,53 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     } finally { release() }
   }
 
+  // Un coordinador por generación visible. La reserva comparte el único
+  // consumidor de drain con select, creator, recover y dispose.
+  function trash(port: TrashPort, creation: CreationGuard) {
+    const epoch = generation
+    return createTrashCoordinator(port, creation, async request => {
+      if (epoch !== generation || locked || closing || closed || blocked() ||
+          (operation && !sending) || (!confirmed && (state.status !== 'empty' || orphan))) return 'blocked'
+      const origin = confirmed?.character.id
+      if (origin === request.id && confirmed?.revision !== request.revision) return 'stale'
+      locked = true
+      let held = true
+      function finish() {
+        if (!held) return
+        held = false
+        resumeTrash = undefined
+        closeTrash = undefined
+        release()
+      }
+      try {
+        if (!await drain() || closing || generation !== epoch || origin !== confirmed?.character.id) {
+          finish()
+          return 'drain'
+        }
+        // Desde aquí no queda ninguna escritura propia. Al desmontar se
+        // invalida la reserva incluso si el usuario no llegó a confirmar.
+        closeTrash = finish
+        return {
+          onResume(check) { resumeTrash = check },
+          conflict() {
+            if (held && !closing) fail({ code: 'INVALID_STATE' }, 'recover')
+          },
+          source: confirmed ? structuredClone(confirmed) : null,
+          live: () => held && !closing && !closed,
+          install(record) {
+            if (!held || closing || closed) return
+            if (record?.character.id !== confirmed?.character.id || record?.revision !== confirmed?.revision)
+              adopt(record ? structuredClone(record) : null)
+          },
+          finish,
+        }
+      } catch (error) {
+        finish()
+        throw error
+      }
+    })
+  }
+
   return {
     id: Symbol('session'),
     start() {
@@ -343,7 +396,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover, creator,
+    dispose, select, recover, creator, trash,
     captureCreation(id:string, port:CreationPort) {
       const origin=creationOrigin()
       if(!origin || locked || closing || closed) return
