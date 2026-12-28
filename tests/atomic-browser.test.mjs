@@ -37,6 +37,48 @@ async function install(d, input, demo) {
   Object.assign(window,{repo,load,first,empty,selected,create,attempt,raw,mark,check,manager,api,d,input,seed})
 }
 
+async function retiredRecovery(){
+  const {beginCreation,productionKey}=await import('/src/application/creation/coordinator.ts')
+  const {startAttempt}=await import('/src/application/creation/temporary.ts')
+  const n='obs-c3-01', r=repo(n)
+  await load(n)
+  await create(n,first,'A')
+  const s=manager(n)
+  await s.start()
+  const a={...startAttempt('new',selected),uncertain:true}
+  const original=JSON.stringify(a)
+  sessionStorage.setItem(productionKey,original)
+  const c=beginCreation(s,api.localCreation(n),()=>sessionStorage)
+  const inspect=async expected=>{
+    const observed=await c.inspect(a)
+    check(observed===expected,'OBS-C3-01 esperado '+expected+', obtenido '+observed)
+    check(sessionStorage.getItem(productionKey)===original && c.id===a.id,'borrador e ID intactos')
+  }
+  await inspect('absent')
+  await r.save({...input,id:a.id},null)
+  await inspect('conflict')
+  await r.moveToTrash(a.id,1)
+  await r.deletePermanently(a.id,2)
+  const key=['retiredCharacterId',a.id]
+  check(await r.getById(a.id)===null && await raw(n,(_,settings)=>settings.get(key))===true,'retirada real')
+  check(await attempt(n,selected,a.id)==='DUPLICATE_ID','protección definitiva')
+  await inspect('retired')
+  check(await c.reviewAgain(a)===undefined,'no reintentar')
+  check(await c.openExisting(a)===false,'no abrir')
+  check(await r.getActiveCharacterId()==='A' && (await r.list()).length===1,'selección y registros intactos')
+  const cursor=IDBObjectStore.prototype.openCursor
+  IDBObjectStore.prototype.openCursor=function(query,...args){
+    if(this.name==='settings' && Array.isArray(query) && query[0]==='retiredCharacterId')
+      throw new DOMException('lectura interrumpida','UnknownError')
+    return cursor.call(this,query,...args)
+  }
+  try{await inspect('unreadable')}finally{IDBObjectStore.prototype.openCursor=cursor}
+  await inspect('retired')
+  await raw(n,(_,settings)=>settings.put(false,key))
+  await inspect('unreadable')
+  sessionStorage.removeItem(productionKey)
+}
+
 async function basic(){
   const n='basic', r=repo(n)
   check(await load(n)==='new','instalación')
@@ -232,7 +274,7 @@ test('Creación atómica · Chrome e IndexedDB',{timeout:150000},async t=>{
   }
   await session(dir,async tab=>{
     const a=await open(tab),b=await open(tab)
-    for(const run of [basic,integrity,rollback,origins,queue])
+    for(const run of [basic,integrity,rollback,origins,queue,retiredRecovery])
       await t.test(run.name,()=>a('('+run+')()'))
     await t.test('race',async()=>{
       for(const mode of ['same','different','first','demo']){

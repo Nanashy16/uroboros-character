@@ -11,7 +11,7 @@ export type CreationOrigin =
 export interface CreationPort {
   // Solo un aborto conocido se devuelve como error. Perder la respuesta es distinto.
   commit(origin: CreationOrigin, character: Character): Promise<CharacterRecord | RepositoryError>
-  inspect(id: string): Promise<{ record: CharacterRecord | null; active: string | null }>
+  inspect(id: string): Promise<{ record: CharacterRecord | null; active: string | null; retired: boolean }>
 }
 
 export type CreationResult =

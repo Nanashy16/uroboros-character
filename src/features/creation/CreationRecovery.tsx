@@ -3,6 +3,7 @@ import type {Coordinator} from '../../application/creation/coordinator'
 import type {Attempt} from '../../application/creation/temporary'
 
 const messages={
+  retired:'Este identificador ya no está disponible. Se conserva el borrador y no se puede repetir la creación con este identificador.',
   unreadable:'No se pudo comprobar el estado de los personajes. Repite la lectura.',
   conflict:'El identificador no coincide con una ficha recuperable. La copia sigue protegida.',
   inactive:'Hay una ficha coincidente sin seleccionar. Vuelve al selector para revisarla.',

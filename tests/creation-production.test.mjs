@@ -265,3 +265,51 @@ test('C3 46 · StrictMode de desarrollo, entrada en memoria y una sola inserció
     assert.equal((await p(read))[0],a.id)
   },executable())
 })
+
+test('OBS-C3-01 · retirada en recuperación, sin reintento ni escrituras automáticas',{timeout:90000},async t=>{
+  const url=await production(t)
+  await session(profile(t),async tab=>{
+    const p=await tab(url)
+    await wait(p,'document.querySelector(".create-entry")')
+    await click(p,'[data-demo]')
+    await wait(p,'document.querySelector(".selector-trigger")')
+    const before=await p(read)
+    const a={...complete({kind:'selected',id:before[0],revision:1},'new'),uncertain:true}
+    const raw=JSON.stringify(a)
+    const key=JSON.stringify(productionKey)
+    await p(`new Promise((resolve,reject)=>{
+      const req=indexedDB.open('uroboros-character')
+      req.onerror=()=>reject(req.error)
+      req.onsuccess=()=>{
+        const db=req.result
+        const tx=db.transaction('settings','readwrite')
+        tx.objectStore('settings').add(true,['retiredCharacterId','${a.id}'])
+        tx.onabort=()=>reject(tx.error)
+        tx.oncomplete=()=>{db.close();resolve(true)}
+      }
+    })`)
+    await p(`sessionStorage.setItem(${key},${JSON.stringify(raw)})
+      window.writes=0
+      const transaction=IDBDatabase.prototype.transaction
+      IDBDatabase.prototype.transaction=function(...args){
+        if(args[1]==='readwrite')window.writes++
+        return transaction.apply(this,args)
+      }
+      for(const method of ['setItem','removeItem','clear']){
+        const original=Storage.prototype[method]
+        Storage.prototype[method]=function(...args){
+          window.writes++
+          return original.apply(this,args)
+        }
+      };void 0`)
+    await click(p,'.selector-trigger')
+    await click(p,'.create-entry')
+    await wait(p,'document.querySelector(".cw-center article div button")')
+    await click(p,'.cw-center article div button')
+    await wait(p,'document.body.innerText.includes("Este identificador ya no está disponible")')
+    assert.deepEqual(await p('[...document.querySelectorAll(".cw-center article div button")].map(b=>b.innerText)'),['Comprobar resultado'])
+    assert.equal(await p('sessionStorage.getItem('+key+')'),raw)
+    assert.equal(await p('window.writes'),0)
+    assert.deepEqual(await p(read),before)
+  },executable())
+})

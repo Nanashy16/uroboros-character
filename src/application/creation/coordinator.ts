@@ -48,7 +48,8 @@ export function beginCreation(session:Session, port:CreationPort, access:Access)
   async function inspect(a:Attempt){
     if(a.id!==id || busy) return 'conflict'
     try {
-      const {record,active}=await port.inspect(id)
+      const {record,active,retired}=await port.inspect(id)
+      if(retired) return 'retired'
       if(!record) return active===id?'conflict':'absent'
       const {result}=inspectDraft(a.draft,id)
       if(!result.ok || !validateCharacterRecord(record).valid || record.revision!==1 ||
