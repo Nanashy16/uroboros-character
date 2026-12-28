@@ -10,7 +10,8 @@ interface Reservation {
   onResume(check: () => Promise<void>): void
   conflict(): void
   install(record: CharacterRecord | null): void
-  finish(): void
+  inspect(recovering?: boolean): Promise<TrashSnapshot>
+  finish(verify?: boolean): Promise<void>
 }
 type Reserve = (request: Request) => Promise<Reservation | 'blocked' | 'stale' | 'drain'>
 type Intent = Readonly<{ command: TrashCommand; record: CharacterRecord }>
@@ -81,9 +82,9 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     try { return creation() === 'idle' } catch { return false }
   }
 
-  function end(p: Pending) {
+  function end(p: Pending, verify = false) {
     if (pending === p) pending = undefined
-    p.lease.finish()
+    return p.lease.finish(verify)
   }
 
   async function prepare(input: Request) {
@@ -99,7 +100,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
       const { source } = lease
       const active = source ? { id: source.character.id, revision: source.revision } : null
       const command = { operation, id, revision: active?.id === id ? active.revision : revision, active }
-      const view = await port.inspect(id)
+      const view = await lease.inspect()
       if (!lease.live() || !idle()) return { status: 'blocked' } as const
       if (!matches(view, command, lease) || !view.target.record) return { status: 'stale', view } as const
       const intent = freeze({ command, record: structuredClone(view.target.record) })
@@ -112,14 +113,14 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     } catch (cause) {
       return { status: 'unreadable', cause } as const
     } finally {
-      if (pending?.lease !== lease) lease.finish()
+      if (pending?.lease !== lease) await lease.finish()
     }
   }
 
   function cancel(intent: Intent) {
     const p = pending
     if (!p || !p.lease.live() || p.intent !== intent || (p.phase === 'sent' || p.phase === 'retry')) return false
-    end(p)
+    void end(p)
     return true
   }
 
@@ -130,7 +131,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     if (!lease.live()) return closed
     p.phase = 'sent'
     try {
-      const view = await port.inspect(intent.command.id)
+      const view = await lease.inspect(true)
       if (!lease.live()) return closed
       const check = classify(intent, lease.source, outcome, view)
       if (check === 'missing' || check === 'inconsistent') {
@@ -138,7 +139,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
         return { status, check, retryable: true }
       }
       lease.install(view.active?.record ?? null)
-      end(p)
+      await end(p)
       return { status, check, retryable: false }
     } catch (cause) {
       if (!lease.live()) return closed
@@ -153,7 +154,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     p.phase = 'checking'
     const { command, record } = p.intent
     try {
-      const view = await port.inspect(command.id)
+      const view = await p.lease.inspect()
       if (!p.lease.live() || !idle()) return { status: 'blocked' } as const
       if (!matches(view, command, p.lease) || !same(view.target.record, record))
         return { status: 'stale', view } as const
@@ -161,7 +162,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     } catch (cause) {
       return { status: 'unreadable', cause } as const
     } finally {
-      if (p.phase === 'checking') end(p)
+      if (p.phase === 'checking') await end(p)
     }
   }
 
@@ -171,7 +172,7 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     const issue = await recheck(p, true)
     if (issue) return issue
     if (!idle() || !p.lease.live()) {
-      end(p)
+      await end(p)
       return { status: 'blocked' } as const
     }
     const { command } = intent
@@ -180,7 +181,9 @@ export function createTrashCoordinator(port: TrashPort, creation: CreationGuard,
     try { result = await port.commit(command) }
     catch (cause) { result = { status: 'uncertain', cause } }
     if (result.status !== 'confirmed' && result.status !== 'uncertain') {
-      end(p)
+      // INVALID_STATE puede indicar selección distinta incluso cuando
+      // el error identifica al objetivo. Comprobar el origen por separado.
+      await end(p, result.status === 'rejected')
       return result
     }
     p.outcome = result

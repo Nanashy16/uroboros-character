@@ -349,23 +349,62 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       if (origin === request.id && confirmed?.revision !== request.revision) return 'stale'
       locked = true
       let held = true
-      function finish() {
+      let resumes = 0
+      let checkReady: (() => Promise<void>) | undefined
+      // Invalidar primero la intención, pero mantener locked hasta verificar
+      // el origen. Una lectura ordinaria de resume ya admitiría ediciones.
+      async function finish(verify = false) {
         if (!held) return
         held = false
         resumeTrash = undefined
         closeTrash = undefined
-        release()
+        revalidate ||= verify
+        try {
+          while (revalidate && !closing && !blocked()) {
+            revalidate = false
+            const current = await load(false)
+            if (closing || revalidate) continue
+            if (current === 'new' || current?.character.id !== confirmed?.character.id || current?.deletedAt)
+              fail({ code: 'INVALID_STATE' }, 'recover')
+            else if (current?.revision !== confirmed?.revision || !same(current?.character, confirmed?.character))
+              fail({ code: 'REVISION_CONFLICT' }, 'recover')
+          }
+        } catch (error) {
+          if (!closing) fail(error, 'recover')
+        } finally { release() }
       }
       try {
         if (!await drain() || closing || generation !== epoch || origin !== confirmed?.character.id) {
-          finish()
+          await finish()
           return 'drain'
         }
         // Desde aquí no queda ninguna escritura propia. Al desmontar se
         // invalida la reserva incluso si el usuario no llegó a confirmar.
-        closeTrash = finish
+        closeTrash = () => { void finish() }
+        resumeTrash = async () => {
+          resumes++
+          revalidate = true
+          await checkReady?.()
+        }
         return {
-          onResume(check) { resumeTrash = check },
+          onResume(check) { checkReady = check },
+          async inspect(recovering = false) {
+            // Una lectura anterior al último resume no satisface la petición.
+            // Ante incertidumbre solo el coordinador decide cuándo reintentar.
+            try {
+              for (;;) {
+                const version = resumes
+                const view = await port.inspect(request.id)
+                if (!held || closing) return view
+                if (version !== resumes) continue
+                revalidate = false
+                return view
+              }
+            } catch (error) {
+              if (held && !closing && revalidate && !recovering) fail(error, 'recover')
+              throw error
+            }
+          },
           conflict() {
             if (held && !closing) fail({ code: 'INVALID_STATE' }, 'recover')
           },
@@ -379,7 +418,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
           finish,
         }
       } catch (error) {
-        finish()
+        await finish()
         throw error
       }
     })
