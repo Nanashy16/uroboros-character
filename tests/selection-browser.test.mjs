@@ -84,9 +84,10 @@ test('Producción · selector, teclado, seis tamaños, A-B-A y reinicio', {timeo
     await shown(name)
     await p("document.querySelector('.selector-trigger').focus();"+open)
     await wait(p,ready)
+    assert.equal(await p("document.activeElement===document.querySelector('dialog header button')"),true)
     await roundTrip(p)
     await wait(p,ready)
-    assert.equal(await p("document.activeElement===document.querySelector('dialog header button')"),true)
+    assert.equal(await p("document.activeElement===document.querySelector('dialog .create-entry')"),true)
     for(const [width,height] of [[360,800],[430,932],[768,1024],[1024,768],[1366,768],[1920,1080]]){
       await p.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
       assert.equal(await p(`(()=>{

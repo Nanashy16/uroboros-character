@@ -89,9 +89,11 @@ function App() {
   const [announcement,announce]=useState('')
   const [returnFocus,setReturnFocus]=useState(false)
   useEffect(()=>{
-    if(!wizard && returnFocus && !open){
-      const target=trigger.current ?? document.querySelector<HTMLButtonElement>('.create-entry')
+    if(!wizard && returnFocus){
+      const entry=document.querySelector<HTMLButtonElement>('.create-entry')
+      const target=open?entry:trigger.current ?? entry
       target?.focus()
+      queueMicrotask(()=>setReturnFocus(false))
     }
   },[wizard,returnFocus,open])
   useEffect(()=>{

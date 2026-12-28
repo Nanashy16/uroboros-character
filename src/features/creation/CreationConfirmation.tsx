@@ -42,6 +42,10 @@ export function CreationConfirmation({coordinator,attempt,valid,saved,finish,int
     try {
       const result=await coordinator.submit(attempt,memory)
       if(!dialog.current) return
+      if(coordinator.snapshot().code==='STORAGE_ERROR' && (result.status==='drain'||result.status==='blocked')){
+        setError('No se pudieron guardar o comprobar los últimos cambios. Reintenta la operación anterior antes de confirmar.')
+        return
+      }
       switch(result.status){
         case 'created':
           finish(coordinator.storage.discard() ? '✓ '+name+' se ha creado correctamente.' :
@@ -83,7 +87,9 @@ export function CreationConfirmation({coordinator,attempt,valid,saved,finish,int
       {error && <p role="alert">{error}</p>}
       <p role="status">{busy?'Creando personaje… Estamos guardando tu ficha. Espera hasta que termine la operación.':''}</p>
       <button disabled={busy} onClick={()=>dialog.current?.close()}>Volver a revisar</button>
-      <button disabled={busy} className="primary" onClick={submit}>{memory?'Confirmar creación con borrador en memoria':'Confirmar creación'}</button>
+      {error && coordinator.snapshot().code==='STORAGE_ERROR' &&
+        <button disabled={busy} onClick={()=>{coordinator.retry();setError('')}}>Reintentar operación anterior</button>}
+      <button disabled={busy} className="primary"  onClick={submit}>{memory?'Confirmar creación con borrador en memoria':'Confirmar creación'}</button>
     </dialog>
   </>
 }
