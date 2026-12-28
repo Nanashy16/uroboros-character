@@ -15,6 +15,8 @@ import '../features/creation/creation.css'
 import { beginCreation, type Coordinator } from '../application/creation/coordinator'
 import { localCreation } from '../infrastructure/local/character-repository'
 import Selector from './Selector'
+import TrashConfirmation from './TrashConfirmation'
+import { useTrash } from './useTrash'
 import { loadSession, saveSession, selectSession } from '../infrastructure/local/character-repository'
 
 const errors = {
@@ -46,6 +48,7 @@ function App() {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   function close() {
+    flow.clear()
     setOpen(false)
     trigger.current?.focus()
   }
@@ -86,6 +89,11 @@ function App() {
     useState<AppPage>('play')
 
   const [wizard,setWizard]=useState<Coordinator>()
+  const flow=useTrash(session,!!wizard,()=>{
+    const next=session.snapshot()
+    setOpen(!!next.character && next.status==='saved')
+  })
+  const management=flow.panel && <TrashConfirmation flow={flow}/>
   const [announcement,announce]=useState('')
   const [returnFocus,setReturnFocus]=useState(false)
   useEffect(()=>{
@@ -106,6 +114,7 @@ function App() {
     if(!attempt) return announce('Espera a que termine la operación de la sesión.')
     announce('')
     setReturnFocus(false)
+    flow.clear()
     setWizard(attempt)
   }
   if(wizard) return <CharacterCreation storage={wizard.storage} coordinator={wizard}
@@ -123,8 +132,9 @@ function App() {
     <main className="app session-panel" role="status">
       <h1>{labels[status]}</h1>
       {code && errors[code]} {retry}
-      {(status === 'empty' || code === 'INVALID_STATE') &&
-        <Selector create={create} choose={choose} refresh={() => void session.recover()} />}
+      {code==='INVALID_DATA' && <p>Recarga la página para volver a consultar los datos.</p>}
+      {management || ((status === 'empty' || code === 'INVALID_STATE') &&
+        <Selector flow={flow} create={create} choose={choose} refresh={() => {flow.clear();void session.recover()}} />)}
       {announcement && <p>{announcement}</p>}
       {status === 'new' && <section className="welcome">
         <h2>Bienvenido a Uroboros</h2>
@@ -145,7 +155,7 @@ function App() {
 
         <p className="character-name">
           <button ref={trigger} className="selector-trigger" aria-haspopup="dialog"
-            disabled={blocked} onClick={() => setOpen(true)}>
+            disabled={blocked} onClick={() => {flow.clear();setOpen(true)}}>
             {character.identity.name || 'Sin nombre'} ▾
           </button>
           <small className="save-status" role="status">{labels[status]}</small>
@@ -154,9 +164,10 @@ function App() {
 
       {announcement && <p className="created-notice" role="status">{announcement}
         <button onClick={()=>announce('')}>Cerrar aviso</button></p>}
-      {open && !blocked && <Selector create={create} active={character.id} choose={choose}
-        close={close} />}
+      {management || (open && !blocked && <Selector flow={flow} create={create} active={character.id} choose={choose}
+        close={close} />)}
       {blocked && <div role="alert" className="session-panel">
+        {flow.notice?.alert && <p>{flow.notice.text}</p>}
         {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}
         {status === 'conflict' && <>
           <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>

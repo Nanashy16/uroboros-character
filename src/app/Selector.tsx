@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ordered } from '../application/selection'
+import './selector.css'
+import type { useTrash } from './useTrash'
+import { Details, TrashPanel, type Manage } from './TrashPanel'
+import { ordered, orderedTrash, identity, nameOf } from '../application/selection'
 import type { CharacterRecord } from '../application/persistence/character-record'
 import type { RepositoryError } from '../application/persistence/repository-errors'
 import { createIndexedDbCharacterRepository } from '../infrastructure/local/character-repository'
@@ -17,6 +20,7 @@ function message(error: unknown) {
 }
 
 type Props = {
+  flow: ReturnType<typeof useTrash>
   create?: () => void
   active?: string
   close?: () => void
@@ -24,31 +28,54 @@ type Props = {
   refresh?: () => void
 }
 
-export default function Selector({active, close, choose, refresh, create}: Props) {
+export default function Selector({active, close, choose, refresh, create, flow}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
+  const {notice}=flow
+  const [trash,setTrash] = useState(!!notice?.bin)
+  const [recoverable,setRecoverable] = useState(false)
+  function view(bin: boolean) {
+    setRows(undefined)
+    setError('')
+    flow.clear()
+    setTrash(bin)
+    setVersion(n=>n+1)
+  }
   const [version, setVersion] = useState(0)
   const [rows, setRows] = useState<CharacterRecord[]>()
   const [error, setError] = useState('')
   useLayoutEffect(() => {
     const node = dialog.current
     node?.showModal()
+    node?.querySelector<HTMLButtonElement>('header button')?.focus()
     return () => node?.close()
   }, [])
+  useLayoutEffect(()=>{
+    if(!notice) return
+    const id=notice.focus ?? notice.restore
+    const control=notice.restore?'[data-open]':trash?'[data-delete]':'[data-move]'
+    const target=id && Array.from(document.querySelectorAll<HTMLElement>(control)).find(el=>el.closest<HTMLElement>('[data-id]')?.dataset.id===id)
+    const heading=document.getElementById('selector-title')
+    if(target) target.focus()
+    else if(!rows) heading?.focus()
+  },[notice,rows,trash])
   useEffect(() => {
     let live = true
     // El primer efecto de StrictMode puede quedar anulado antes de abrir IndexedDB.
     queueMicrotask(() => {
       if (!live) return
-      repository.list('active').then(records => {
-        if (live) setRows(ordered(records, active))
-      }, reason => {
+      repository.list(trash?'trash':'active').then(async records => {
+        const recover = !trash && !records.length && (await repository.list('trash')).length>0
+        if (!live) return
+        setRecoverable(recover)
+        setRows(trash?orderedTrash(records):ordered(records, active))
+      }).catch(reason => {
         if (live) setError(message(reason))
       })
     })
     return () => { live = false }
-  }, [active, version])
+  }, [active, version, trash])
 
   function dismiss() {
     dialog.current?.close()
@@ -61,7 +88,7 @@ export default function Selector({active, close, choose, refresh, create}: Props
     setBusy(true)
     setError('')
     try {
-      if (await choose(id)) dismiss()
+      if (await choose(id)) {flow.clear();dismiss()}
       else if (close) dismiss()
       else setError('No se pudo cambiar de ficha. Actualiza la selección.')
     } catch (reason) {
@@ -74,36 +101,77 @@ export default function Selector({active, close, choose, refresh, create}: Props
     }
   }
 
+  const act: Manage = (operation,row) => {
+    if (!lock.current) flow.manage(operation,row)
+  }
   const content = <>
     <header>
-      <h2 id="selector-title">Personajes</h2>
+      <h2 tabIndex={-1} id="selector-title">{trash?'Papelera':'Disponibles'}</h2>
       {close && <button disabled={busy} onClick={dismiss}>Cerrar</button>}
     </header>
-    {error && <p role="alert">{error}</p>}
+    {notice?.text && <div className="outcome" role={notice.alert?'alert':'status'}>
+      {notice.text}
+      {notice.moved && <button data-see onClick={()=>view(true)}>Ver papelera</button>}
+    </div>}
+    {error && <p role="alert">{notice?.confirmed?'El cambio se ha guardado, pero no se ha podido actualizar la lista. ':''}{error}</p>}
     <div role="status">{busy ? 'Cambiando de personaje…' :
       !rows && !error ? 'Consultando fichas…' :
-      rows?.length === 0 ? 'No hay personajes disponibles en este dispositivo.' : ''}</div>
+      rows?.length === 0 ? trash ? 'La papelera está vacía.' : 'No hay personajes disponibles.' : ''}</div>
+    {!trash && !rows?.length && rows && <p>{recoverable?
+      'Puedes crear un personaje nuevo o recuperar uno de la papelera.':
+      'La papelera también está vacía. Crea un personaje para empezar.'}</p>}
     {(error || !active) && <button disabled={busy} onClick={() => {
       // Sin ficha, App muestra la carga y remonta la lista tras recover.
-      if (refresh) return refresh()
+      if (refresh && !trash && !error) return refresh()
       setRows(undefined)
       setError('')
       setVersion(n => n + 1)
-    }}>Actualizar</button>}
-    <div className="cards">
-      {rows?.map(({character:c, updatedAt}) => (
-        <button key={c.id} disabled={busy} aria-current={c.id === active}
-          onClick={() => void pick(c.id)}>
-          <strong>{c.identity.name || 'Sin nombre'}</strong>
-          <span>{c.identity.race} · Modificado el {new Date(updatedAt).toLocaleString('es-ES')}</span>
-          <small>ID · {c.id}</small>
-          <b>{c.id === active ? 'Activo · Volver' : 'Seleccionar'}</b>
-        </button>
-      ))}
+    }}>{notice?.confirmed?'Actualizar lista':'Actualizar'}</button>}
+    {trash ? rows && <TrashPanel rows={rows} disabled={busy} manage={act}/> :
+      <div className="cards available">
+        {rows?.map((row,i)=>(
+          <button key={row.character.id} data-open data-restored={notice?.restore===row.character.id} data-id={row.character.id} style={{gridRow:2*i+1}}
+            disabled={busy} aria-current={row.character.id===active}
+            aria-label={(row.character.id===active?'Volver a ':'Abrir ')+identity(row)}
+            onClick={()=>void pick(row.character.id)}>
+            <strong>{nameOf(row)}</strong>
+            <b>{row.character.id===active?'Activo · Volver':notice?.restore===row.character.id?'Restaurado · Abrir':'Abrir'}</b>
+            {row.character.identity.race && <span>{row.character.identity.race}</span>}
+            <small onClick={e=>e.stopPropagation()}>ID · <bdi>{row.character.id}</bdi></small>
+          </button>
+        ))}
+        {rows?.map((row,i)=>(
+          <div className="card-detail" key={row.character.id} style={{gridRow:2*i+2}}>
+            <Details row={row} showId={false}/>
+            <span data-move data-id={row.character.id} role="button" aria-disabled={busy} tabIndex={busy?-1:0}
+              aria-label={'Enviar a la papelera a '+identity(row)} onClick={()=>act('move',row)}
+              onKeyDown={e=>{
+                if(e.key==='Enter'||e.key===' '){
+                  e.preventDefault()
+                  if(!e.repeat) act('move',row)
+                }
+              }}>Enviar a la papelera</span>
+          </div>
+        ))}
+      </div>}
+    <div className="switch-view">
+      <button disabled={busy} data-view onClick={()=>view(!trash)}>
+        {trash?'Volver a disponibles':recoverable?'Abrir papelera':'Papelera'}
+      </button>
     </div>
     {create && <button className="create-entry" disabled={busy} onClick={create}>＋ Crear personaje</button>}
   </>
   return close ? <dialog className="selector" ref={dialog} aria-labelledby="selector-title"
+    onKeyDown={e=>{
+      if(e.key!=='Tab') return
+      const items=e.currentTarget.querySelectorAll<HTMLElement>('button:enabled,[role=button][tabindex="0"]')
+      const first=items[0],last=items[items.length-1]
+      if(!first || document.activeElement===(e.shiftKey?first:last)){
+        e.preventDefault()
+        const target=e.shiftKey?last:first
+        target?.focus()
+      }
+    }}
     onCancel={event => { event.preventDefault(); if (!lock.current) dismiss() }}>{content}</dialog>
     : <section className="selector" aria-labelledby="selector-title">{content}</section>
 }
