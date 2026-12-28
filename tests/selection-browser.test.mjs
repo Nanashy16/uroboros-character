@@ -32,7 +32,18 @@ test('Producción · selector, teclado, seis tamaños, A-B-A y reinicio', {timeo
   await session(dir,async tab=>{
     const seed=await tab(url)
     await wait(seed,"document.querySelector('.session-panel button')")
-    await seed("document.querySelector('main button').click()")
+    // C3 01–07. Entrar y cancelar no cambia la selección ni crea fichas.
+    async function roundTrip(page) {
+      const before=await page(read)
+      await page("document.querySelector('.create-entry').click()")
+      await wait(page,"document.querySelector('.cw-choices')")
+      await page("document.querySelector('.cw header button').click()")
+      await wait(page,"document.querySelector('.create-entry')")
+      assert.deepEqual(await page(read),before)
+    }
+    assert.equal((await seed(read))[1].length,0)
+    await roundTrip(seed)
+    await seed("document.querySelector('[data-demo]').click()")
     await wait(seed,"document.querySelector('.save-status')")
     const [id]=await seed(read)
     await seed(`new Promise((resolve,reject)=>{
@@ -65,11 +76,15 @@ test('Producción · selector, teclado, seis tamaños, A-B-A y reinicio', {timeo
     const pick=name=>p(`[...document.querySelectorAll('.cards button')].find(x=>x.querySelector('strong').textContent===${JSON.stringify(name)}).click()`)
     const shown=name=>wait(p,`!document.querySelector('dialog') && document.querySelector('.selector-trigger')?.textContent.includes('${name}')`)
     await wait(p,ready)
+    await roundTrip(p)
+    await wait(p,ready)
     const before=(await p(read))[1]
     const name=before.find(r=>r.character.id===id).character.identity.name
     await pick(name)
     await shown(name)
     await p("document.querySelector('.selector-trigger').focus();"+open)
+    await wait(p,ready)
+    await roundTrip(p)
     await wait(p,ready)
     assert.equal(await p("document.activeElement===document.querySelector('dialog header button')"),true)
     for(const [width,height] of [[360,800],[430,932],[768,1024],[1024,768],[1366,768],[1920,1080]]){
@@ -201,7 +216,7 @@ async function browserFixture(t,work){
   await session(profile(t),async tab=>{
     const a=await tab(url)
     await wait(a,"document.querySelector('.session-panel button')")
-    await a("document.querySelector('.session-panel button').click()")
+    await a("document.querySelector('[data-demo]').click()")
     await shown(a,'Wololo')
     await a(`import('/src/infrastructure/local/character-repository.ts').then(async m=>{
       window.repo=m.createIndexedDbCharacterRepository()

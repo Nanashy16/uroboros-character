@@ -1609,3 +1609,12 @@
 .selector > :not(.cards) { flex-shrink: 0; }
 .selector .cards:has(button) { min-height: min(10rem, 55dvh); }
 .selector .cards button { min-height: min-content; }
+
+.welcome {max-width:34rem;margin:8vh auto;text-align:center;padding:1.25rem;border:1px solid #494434;border-radius:16px;background:#1b1b1b}
+.welcome h2 {color:#e5cb8e}
+.welcome p {margin:1rem 0;color:#d0cdc5}
+.session-panel .welcome button {width:100%;min-height:46px;font:inherit;font-weight:600}
+.session-panel .welcome [data-demo],.created-notice button {background:transparent;color:#e5cb8e;border:1px solid #736746}
+.selector .create-entry {background:#e5cb8e;color:#17150f;font-weight:600}
+.created-notice {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;overflow-wrap:anywhere;background:#172b20;color:#bfefca;padding:.8rem}
+.created-notice button {padding:.6rem;min-height:44px;border-radius:.5rem;cursor:pointer}

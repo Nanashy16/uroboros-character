@@ -344,6 +344,11 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
     dispose, select, recover, creator,
+    captureCreation(id:string, port:CreationPort) {
+      const origin=creationOrigin()
+      if(!origin || locked || closing || closed) return
+      return {id,origin,confirm:creator(id,port)}
+    },
     selector(commit: Parameters<typeof select>[1]) {
       const epoch = generation
       const origin = confirmed?.character.id

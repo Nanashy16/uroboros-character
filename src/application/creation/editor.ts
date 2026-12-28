@@ -120,7 +120,11 @@ export function inspectDraft(draft:CharacterDraft,id:string){
     const checked=buildCharacterFromDraft(probe,id)
     for(const issue of checked.issues){
       if(invalid.has(issue.path) || (calculationBlocked && /^(resources|stats)\./.test(issue.path))) continue
-      if(issue.code==='EQUIPPED' && invalid.has(issue.path.replace('equippedQuantity','quantity'))) continue
+      if(issue.code==='EQUIPPED' && invalid.has(issue.path.replace('equippedQuantity','quantity'))){
+        const index=Number(issue.path.match(/\d+/)?.[0])
+        const equipped=normalized.inventory[index]?.equippedQuantity
+        if(typeof equipped!=='number' || (Number.isSafeInteger(equipped) && equipped>=0)) continue
+      }
       issues.push(issue)
     }
   }
@@ -136,5 +140,5 @@ export function inspectDraft(draft:CharacterDraft,id:string){
     checks[s]=errors.some(i=>!missing.has(i.path))?'error':errors.length?'pending':
       s==='combat' && calculationBlocked?'pending':list.length?'warning':'complete'
   }
-  return {checks,byStep,missing,stats,result}
+  return {checks,byStep,missing,stats,result,normalized}
 }
