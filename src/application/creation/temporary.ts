@@ -15,9 +15,9 @@ export type Attempt = {
   uncertain: boolean
 }
 
-export function startAttempt(mode: CharacterDraft['mode'], origin: Attempt['origin']): Attempt {
+export function startAttempt(mode: CharacterDraft['mode'], origin: Attempt['origin'], id=createCharacterId()): Attempt {
   return {
-    version: 1, id: createCharacterId(), draft: createEmptyDraft(mode), origin: { ...origin },
+    version: 1, id, draft: createEmptyDraft(mode), origin: { ...origin },
     step: 'identity', visited: ['identity'], pending: [], uncertain: false, updated: new Date().toISOString(),
   }
 }
@@ -114,6 +114,10 @@ export const previewKey = 'uroboros.preview.characterCreation.draft.v1'
 type StorageApi = Pick<Storage,'getItem'|'setItem'|'removeItem'>
 
 export function openDraft(access: () => StorageApi, key = previewKey) {
+  return openScopedDraft(access,key)
+}
+
+export function openScopedDraft(access: () => StorageApi, key: string) {
   let expected: string | null
   let recovery: Recovery
   let closed = false

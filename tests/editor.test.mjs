@@ -186,3 +186,14 @@ test('OBS-C2-01 · mensaje visible en edición y revisión de inventario',async 
     assert.match(html,/1,0000000000000001/)
   }
 })
+test('OBS-C2-04 · cantidad equipada negativa independiente del total',()=>{
+  for(const total of [null,'','abc']){
+    for(const equippedQuantity of ['-1','0','3']){
+      const d=draft()
+      Object.assign(d.inventory[0],{quantity:total,equippedQuantity})
+      const r=inspectDraft(d,'id')
+      assert.equal(r.result.ok,false)
+      assert.equal(r.byStep.equipment.some(i=>i.code==='EQUIPPED'),equippedQuantity==='-1')
+    }
+  }
+})

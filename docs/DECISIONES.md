@@ -290,3 +290,15 @@ El acuerdo cubre C1, C2 y C3. C1 solo habilita la previsualización local. Los a
 ## F03-T05.C2 · Autorización del propietario
 
 Aprobados los tres bloques internos, los siete apartados, la validación y los criterios de aceptación sobre 231 pruebas. Se mantienen DT-05.1 a DT-05.16 y DV-01 a DV-13. Autorización limitada a implementar C2 en una rama propia. C3, la fusión y el cierre siguen pendientes. Véase [F03-T05-C2](F03-T05-C2.md).
+
+## F03-T05.C3 · Integración autorizada
+
+Sobre dac6b8afbb81b64d7a0501e6ec15b6acb0968c3f se aprueban los tres bloques y 60 criterios del [plan](F03-T05-C3-planificacion.md). Siguen vigentes DT-05.1 a DT-05.16 y DV-01 a DV-13. El cierre previo de C2 incluye la aprobación visual y la fusión de la PR #13.
+
+- DC3-01 A. Borrador temporal por pestaña, sin migración a IndexedDB.
+- DC3-02 A. Volver al origen compatible al cancelar.
+- DC3-03 A. Confirmación expresa mediante diálogo.
+- DC3-04 A. Corregir OBS-C2-04 incluso sin cantidad total.
+- DC3-05 A. Borrador en memoria con advertencia y confirmación específica. La creación definitiva requiere almacenamiento local funcional.
+
+Sin autorización de fusión, cierre de T05 ni inicio de T06. Véase el [informe de integración](F03-T05-C3.md).

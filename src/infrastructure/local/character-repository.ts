@@ -311,7 +311,13 @@ export function localCreation(name = 'uroboros-character'): CreationPort {
     },
     inspect(id) {
       return run(name, both, 'readonly', s => readSelection(s, active =>
-        lookup(s, id, record => s.finish({ active, record }))))
+        lookup(s, id, record => {
+          // La ausencia física no acredita que el identificador siga disponible.
+          s.read(s.store('settings').openCursor(retired(id)), mark => {
+            if (mark && (mark.value !== true || record)) return s.fail(malformed('retiredCharacterId'))
+            s.finish({ active, record, retired: mark !== null })
+          })
+        })))
     },
   }
 }

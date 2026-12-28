@@ -10,6 +10,10 @@ import EquipmentPage from '../pages/EquipmentPage'
 import { createSession } from '../application/session'
 import { wololo } from '../fixtures/wololo'
 
+import { CharacterCreation } from '../features/creation/CharacterCreation'
+import '../features/creation/creation.css'
+import { beginCreation, type Coordinator } from '../application/creation/coordinator'
+import { localCreation } from '../infrastructure/local/character-repository'
 import Selector from './Selector'
 import { loadSession, saveSession, selectSession } from '../infrastructure/local/character-repository'
 
@@ -81,14 +85,54 @@ function App() {
   const [currentPage, setCurrentPage] =
     useState<AppPage>('play')
 
+  const [wizard,setWizard]=useState<Coordinator>()
+  const [announcement,announce]=useState('')
+  const [returnFocus,setReturnFocus]=useState(false)
+  useEffect(()=>{
+    if(!wizard && returnFocus){
+      const entry=document.querySelector<HTMLButtonElement>('.create-entry')
+      const target=open?entry:trigger.current ?? entry
+      target?.focus()
+      queueMicrotask(()=>setReturnFocus(false))
+    }
+  },[wizard,returnFocus,open])
+  useEffect(()=>{
+    if(!announcement.startsWith('✓')) return
+    const timeout=setTimeout(()=>announce(''),6500)
+    return ()=>clearTimeout(timeout)
+  },[announcement])
+  function create(){
+    const attempt=beginCreation(session,localCreation(),()=>window.sessionStorage)
+    if(!attempt) return announce('Espera a que termine la operación de la sesión.')
+    announce('')
+    setReturnFocus(false)
+    setWizard(attempt)
+  }
+  if(wizard) return <CharacterCreation storage={wizard.storage} coordinator={wizard}
+    reopen={()=>{setWizard(undefined);setReturnFocus(true)}}
+    finish={message=>{
+      setOpen(false)
+      setCurrentPage('play')
+      setKept(false)
+      setWizard(undefined)
+      announce(message)
+      setReturnFocus(true)
+    }}/>
   const retry = code === 'STORAGE_ERROR' && <button type="button" onClick={session.retry}>Reintentar</button>
   if (!character) return (
     <main className="app session-panel" role="status">
       <h1>{labels[status]}</h1>
       {code && errors[code]} {retry}
       {(status === 'empty' || code === 'INVALID_STATE') &&
-        <Selector choose={choose} refresh={() => void session.recover()} />}
-      {status === 'new' && <button onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>}
+        <Selector create={create} choose={choose} refresh={() => void session.recover()} />}
+      {announcement && <p>{announcement}</p>}
+      {status === 'new' && <section className="welcome">
+        <h2>Bienvenido a Uroboros</h2>
+        <p>Crea tu primer personaje o transcribe una ficha de tu campaña.</p>
+        <button className="create-entry" onClick={create}>Crear personaje</button>
+        <button data-demo onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>
+        <p>Tus personajes se guardan en este navegador.</p>
+      </section>}
     </main>
   )
   const blocked = status === 'loading' || status === 'error' || status === 'conflict'
@@ -108,7 +152,9 @@ function App() {
         </p>
       </header>
 
-      {open && !blocked && <Selector active={character.id} choose={choose}
+      {announcement && <p className="created-notice" role="status">{announcement}
+        <button onClick={()=>announce('')}>Cerrar aviso</button></p>}
+      {open && !blocked && <Selector create={create} active={character.id} choose={choose}
         close={close} />}
       {blocked && <div role="alert" className="session-panel">
         {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}

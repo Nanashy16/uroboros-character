@@ -17,13 +17,14 @@ function message(error: unknown) {
 }
 
 type Props = {
+  create?: () => void
   active?: string
   close?: () => void
   choose: (id: string) => Promise<boolean>
   refresh?: () => void
 }
 
-export default function Selector({active, close, choose, refresh}: Props) {
+export default function Selector({active, close, choose, refresh, create}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -100,6 +101,7 @@ export default function Selector({active, close, choose, refresh}: Props) {
         </button>
       ))}
     </div>
+    {create && <button className="create-entry" disabled={busy} onClick={create}>＋ Crear personaje</button>}
   </>
   return close ? <dialog className="selector" ref={dialog} aria-labelledby="selector-title"
     onCancel={event => { event.preventDefault(); if (!lock.current) dismiss() }}>{content}</dialog>

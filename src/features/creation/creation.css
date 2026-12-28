@@ -167,3 +167,7 @@
   .cw footer button:nth-child(n+3){grid-column:1/-1}
   .cw :is(input,textarea,select){font-size:1rem}
 }
+
+.cw dialog { margin:auto; overflow-y:auto; overscroll-behavior:contain }
+.cw dialog p { margin-block:.75rem }
+.cw dialog h2 { overflow-wrap:anywhere }

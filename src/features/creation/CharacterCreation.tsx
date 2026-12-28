@@ -1,3 +1,6 @@
+import {CreationRecovery} from './CreationRecovery'
+import {CreationConfirmation} from './CreationConfirmation'
+import {compatible, type Coordinator} from '../../application/creation/coordinator'
 import {Forms,Review} from './Forms'
 import {inspectDraft} from '../../application/creation/editor'
 import { sections } from './sections'
@@ -16,7 +19,7 @@ const warning = {
   unavailable:'No se puede acceder al borrador temporal. Puedes continuar en memoria.',
 }
 
-function ModeSelection({choose}:{choose:(mode:Mode)=>void}) {
+function ModeSelection({choose,live}:{live:boolean;choose:(mode:Mode)=>void}) {
   return <section className="cw-center">
     <svg className="cw-land" viewBox="0 0 360 92" aria-hidden="true">
       <g fill="none" stroke="currentColor">
@@ -39,11 +42,11 @@ function ModeSelection({choose}:{choose:(mode:Mode)=>void}) {
           'Traslada tu personaje actual con su experiencia, equipo y recursos disponibles.'}</span>
         <b aria-hidden="true">Elegir →</b>
       </button>)}</div>
-    <p>Vista previa · El borrador es temporal y todavía no crea personajes.</p>
+    {live?<p>El borrador es temporal y puede perderse al cerrar esta pestaña.</p>:<p>Vista previa · El borrador es temporal y todavía no crea personajes.</p>}
   </section>
 }
 
-function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>void}) {
+function Recovery({a,restore,discard,coordinator,finish,resume,onBusy,busy}:{busy:boolean;onBusy:(busy:boolean)=>void;finish?:Props['finish'];resume:(a:Attempt)=>void;coordinator?:Coordinator;a:Attempt;restore:()=>void;discard:()=>void}) {
   const [detail,setDetail] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -51,7 +54,7 @@ function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>vo
     if (detail) title.current?.focus()
   },[detail])
   const {identity,mode} = a.draft
-  const restricted = a.uncertain || a.origin.kind!=='preview'
+  const restricted = a.uncertain || (coordinator?!compatible(a.origin,coordinator.origin):a.origin.kind!=='preview')
   return <section className="cw-center">
     <h1 ref={title} tabIndex={-1}>{detail?'Consulta del borrador':'Tienes una ficha sin terminar'}</h1>
     <p>{modes[mode]} · Última modificación el {new Date(a.updated).toLocaleString('es-ES')}</p>
@@ -66,20 +69,23 @@ function Recovery({a,restore,discard}:{a:Attempt;restore:()=>void;discard:()=>vo
         <Review step="review" draft={a.draft} report={inspectDraft(a.draft,a.id)}/>
         <ul>{steps.map(s=><li key={s}>{sections[s][0]} · {a.pending.includes(s)?'Pendiente':a.visited.includes(s)?'Visitado':'Sin visitar'}</li>)}</ul>
       </>}
+      {restricted && coordinator && finish && a.origin.kind!=='preview' && (a.uncertain || detail) &&
+        <CreationRecovery coordinator={coordinator} attempt={a} finish={finish} onBusy={onBusy} resume={resume}/>}
       {!restricted && <button className="primary" onClick={restore}>Recuperar borrador</button>}
-      <button ref={toggle} aria-expanded={detail} onClick={()=>{
+      <button disabled={busy} ref={toggle} aria-expanded={detail} onClick={()=>{
         if (detail) toggle.current?.focus()
         setDetail(!detail)
       }}>{detail?'Volver a recuperación':'Revisar antes de continuar'}</button>
-      {!detail && <button className="danger" onClick={discard}>Descartar borrador</button>}
+      {!detail && <button disabled={busy} className="danger" onClick={discard}>Descartar borrador</button>}
     </article>
   </section>
 }
 
-type Props = { storage:ReturnType<typeof openDraft>; reopen:()=>void }
-export function CharacterCreation({storage,reopen}:Props) {
+type Props = { coordinator?:Coordinator; finish?:(message:string)=>void; storage:ReturnType<typeof openDraft>; reopen:()=>void }
+export function CharacterCreation({storage,reopen,coordinator,finish}:Props) {
   const {recovery}=storage
   const [a,setAttempt]=useState<Attempt>()
+  const [checking,setChecking]=useState(false)
   const [left,setLeft]=useState(false)
   const [saved,setSaved]=useState(recovery.kind!=='unavailable')
   const [problem,setProblem]=useState('')
@@ -92,11 +98,12 @@ export function CharacterCreation({storage,reopen}:Props) {
   const heading=useRef<HTMLHeadingElement>(null)
   const meaningful=!!a && (recovery.kind==='ready' ||
     JSON.stringify(a.draft)!==JSON.stringify(createEmptyDraft(a.draft.mode)))
-  const step=a?.step
+  const step=a?.uncertain?undefined:a?.step
   useEffect(()=>{
-    heading.current?.focus({preventScroll:true})
+    const target=heading.current ?? (coordinator && document.querySelector<HTMLElement>('.cw h1'))
+    if(target){target.setAttribute('tabindex','-1');target.focus({preventScroll:true})}
     window.scrollTo(0,0)
-  },[step,left])
+  },[step,left,coordinator])
   useEffect(()=>{
     if (left || saved || (!meaningful && !issue)) return
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
@@ -114,6 +121,7 @@ export function CharacterCreation({storage,reopen}:Props) {
   }
   function exit() {
     dialog.current?.close()
+    if(coordinator) return reopen()
     setLeft(true)
   }
   function discard() {
@@ -121,9 +129,10 @@ export function CharacterCreation({storage,reopen}:Props) {
     setSaved(false)
     setIssue(storage.issue)
     setProblem('')
-    if (!dialog.current?.open) dialog.current?.showModal()
+    if (!document.querySelector('dialog[open]')) dialog.current?.showModal()
   }
   function cancel() {
+    if(checking)return
     if (!a && !issue) return exit()
     if (a && !meaningful && !issue) return discard()
     setProblem('')
@@ -139,7 +148,7 @@ export function CharacterCreation({storage,reopen}:Props) {
   }
   useEffect(()=>{
     function escape(e:KeyboardEvent) {
-      if (e.key==='Escape' && !e.repeat && !left && !dialog.current?.open) {
+      if (e.key==='Escape' && !e.repeat && !left && !document.querySelector('dialog[open]')) {
         e.preventDefault()
         cancel()
       }
@@ -152,7 +161,7 @@ export function CharacterCreation({storage,reopen}:Props) {
     if (left) return <section className="cw-center"><h1 tabIndex={-1} ref={heading}>Vista previa cerrada</h1>
       <button className="primary" onClick={reopen}>Abrir asistente</button></section>
     if (!a) {
-      if (recovery.kind==='ready') return <Recovery a={recovery.attempt}
+      if (recovery.kind==='ready') return <Recovery busy={checking} onBusy={setChecking} resume={change} finish={finish} coordinator={coordinator} a={recovery.attempt}
         restore={()=>setAttempt(recovery.attempt)}
         discard={()=>dialog.current?.showModal()}/>
       if (recovery.kind!=='absent' && recovery.kind!=='unavailable') return <section className="cw-center">
@@ -160,8 +169,13 @@ export function CharacterCreation({storage,reopen}:Props) {
         <button className="danger" onClick={()=>dialog.current?.showModal()}>Descartar borrador</button>
       </section>
       return <>{!saved && <p role="alert">{warning.unavailable}</p>}
-        <ModeSelection choose={mode=>change(startAttempt(mode,{kind:'preview'}))}/></>
+        <ModeSelection live={!!coordinator} choose={mode=>change(startAttempt(mode,coordinator?.origin??{kind:'preview'},coordinator?.id))}/></>
     }
+    if(a.uncertain && coordinator && finish) return <section className="cw-center">
+      <h1 tabIndex={-1} ref={heading}>Hay una creación pendiente de comprobación</h1>
+      <p role="alert">No hemos podido confirmar el resultado. No se repetirá automáticamente.</p>
+      <CreationRecovery coordinator={coordinator} attempt={a} finish={finish} onBusy={setChecking} resume={change}/>
+    </section>
     const report=inspectDraft(a.draft,a.id)
     const index=steps.indexOf(a.step)
     const go=(s:Step,defer=false)=>{if (s!==a.step) change(navigate(a,s,defer))}
@@ -180,7 +194,10 @@ export function CharacterCreation({storage,reopen}:Props) {
         </article>:<Forms key={a.step} step={a.step} draft={a.draft} report={report} update={draft=>change({...a,draft})}/>}
         <footer>
           <button onClick={()=>index?go(steps[index-1]):cancel()}>← Atrás</button>
-          {index<6 && <button className="primary" onClick={()=>go(steps[index+1])}>Continuar →</button>}
+          {index===6 && coordinator && finish && <CreationConfirmation coordinator={coordinator}
+            valid={report.result.ok} saved={saved} attempt={a} finish={finish}
+            unsaved={()=>setSaved(false)} interrupted={()=>setAttempt({...a,uncertain:true})}/>}
+          {index<6 && <button className="primary"  onClick={()=>go(steps[index+1])}>Continuar →</button>}
           {index<6 && <button className="later" onClick={()=>go(steps[index+1],true)}>Completar después</button>}
           {index<6 && a.visited.includes('review') && <button onClick={()=>go('review')}>Volver a revisión</button>}
         </footer>
@@ -189,14 +206,14 @@ export function CharacterCreation({storage,reopen}:Props) {
   }
   return <main className="cw">
     <header><strong>UROBOROS</strong><span>Crear personaje</span>
-      {!left && <button onClick={cancel}>Cancelar</button>}
+      {!left && <button disabled={checking} onClick={cancel}>Cancelar</button>}
     </header>
     {!left && !a && notice && <p role="alert">{notice}</p>}
     {panel()}
     <dialog ref={dialog} aria-labelledby="cw-question" onClose={()=>setProblem('')}>
       <h2 id="cw-question">{a?'¿Quieres salir de la creación?':'¿Descartar este borrador?'}</h2>
       {!notice && <p>{a?(saved?'La copia temporal pertenece a esta pestaña. Puede perderse al cerrarla.':memory):
-        'Esta acción elimina la copia temporal de la vista previa.'}</p>}
+        coordinator?'Esta acción elimina la copia temporal de esta pestaña.':'Esta acción elimina la copia temporal de la vista previa.'}</p>}
       {(notice || problem) && <p role="alert">{notice || problem}</p>}
       <button className="primary" onClick={()=>dialog.current?.close()}>{a?'Seguir editando':'Cancelar'}</button>
       {a && issue!=='conflict' && <button onClick={()=>keep(true)}>{saved?'Conservar borrador y salir':'Reintentar conservar y salir'}</button>}

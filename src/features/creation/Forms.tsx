@@ -17,7 +17,7 @@ function Content(editor:Editor){
 const states={pending:'Pendiente',error:'Con errores',warning:'Con avisos',complete:'Completo'}
 export function Review({go,...editor}:Editor & {go?:(s:Step)=>void}){
   return <>
-    <p>{editor.report.result.ok?'Ficha válida para revisión.':'Quedan datos pendientes o incorrectos.'} Vista previa sin creación definitiva.</p>
+    <p>{editor.report.result.ok?'Ficha válida para revisión.':'Quedan datos pendientes o incorrectos.'}</p>
     {steps.slice(0,6).map(step=>{
       const status=editor.report.checks[step]!
       const issues=editor.report.byStep[step]!

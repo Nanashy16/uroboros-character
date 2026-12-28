@@ -53,7 +53,7 @@ test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeou
     assert.deepEqual(await a(read),[null,[]])
     const b = await ready(tab,true)
     assert.deepEqual(await b(read),[null,[]])
-    await Promise.all([a,b].map(page=>page(`const btn=document.querySelector('.session-panel button')
+    await Promise.all([a,b].map(page=>page(`const btn=document.querySelector('[data-demo]')
       btn.click();btn.click();until('Guardado')`)))
     const [id,records] = await a(read)
     assert.deepEqual(records[0].character,{...wololo,id})
@@ -192,7 +192,7 @@ test('Producción, cierre sin aceptar y error de lectura', {timeout:90000}, asyn
     const p=await tab(url)
     await p(waitFor('main button'))
     assert.match(await p('document.body.innerText'),/Comenzar/)
-    await p("document.querySelector('main button').click()")
+    await p("document.querySelector('[data-demo]').click()")
     await p(waitFor('.save-status'))
     await p(`new Promise(resolve=>{
       const req=indexedDB.open('uroboros-character')
