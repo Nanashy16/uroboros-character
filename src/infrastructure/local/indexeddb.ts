@@ -2,7 +2,7 @@ import type { RepositoryError } from '../../application/persistence/repository-e
 
 const storage = (cause: unknown): RepositoryError => ({ code: 'STORAGE_ERROR', cause })
 
-function open(name: string, installing: boolean): Promise<IDBDatabase> {
+function open(name: string, installing: boolean | 'existing'): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 2)
     let abandoned = false
@@ -15,7 +15,8 @@ function open(name: string, installing: boolean): Promise<IDBDatabase> {
     request.onblocked = () => abandon(new Error('Actualización bloqueada por otra conexión'))
     request.onupgradeneeded = event => {
       const tx = request.transaction!
-      if (abandoned) return tx.abort()
+      // Una comprobación de papelera no debe inicializar ni actualizar la base.
+      if (abandoned || installing === 'existing') return tx.abort()
       const db = request.result
       if (event.oldVersion === 0) {
         db.createObjectStore('characters', { keyPath: 'character.id' })
@@ -55,7 +56,7 @@ export interface Session<T> {
 // Una conexión por operación. Las solicitudes encadenadas se programan
 // dentro del evento de IndexedDB para mantener activa la transacción.
 export async function run<T>(name: string, stores: string[], mode: IDBTransactionMode,
-  start: (session: Session<T>) => void, installing = false): Promise<T> {
+  start: (session: Session<T>) => void, installing: boolean | 'existing' = false): Promise<T> {
   const db = await open(name, installing)
   try {
     return await new Promise<T>((resolve, reject) => {

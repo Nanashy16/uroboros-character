@@ -1,3 +1,4 @@
+import type { TrashCommand, TrashPort, TrashSnapshot, TrashTarget } from '../../application/trash'
 import type { CreationOrigin, CreationPort } from '../../application/creation/transition'
 import type { CharacterRepository } from '../../application/persistence/character-repository'
 import { CHARACTER_SCHEMA_VERSION, type CharacterRecord } from '../../application/persistence/character-record.ts'
@@ -148,25 +149,21 @@ export function createIndexedDbCharacterRepository(name = 'uroboros-character'):
     },
     moveToTrash(id, expected) {
       return change<CharacterRecord>(id, expected, false, both, (s, old) => {
-        const settings = s.store('settings')
         readSelection(s, active => {
-          if (active === id) settings.delete(selection)
-          const now = new Date().toISOString()
-          write(s, { ...old, updatedAt: now, deletedAt: now, revision: expected + 1 })
+          transition(s, old, true, active === id)
         })
       })
     },
     restore(id, expected) {
       return change<CharacterRecord>(id, expected, true, ['characters'], (s, old) =>
-        write(s, { ...old, deletedAt: null, updatedAt: new Date().toISOString(), revision: expected + 1 }))
+        transition(s, old, false, false))
     },
     deletePermanently(id, expected) {
       return change<void>(id, expected, true, both, s => {
         const settings = s.store('settings')
         s.read(settings.openCursor(retired(id)), mark => {
           if (mark) return s.fail(malformed('retiredCharacterId'))
-          settings.add(true, retired(id))
-          s.store('characters').delete(id)
+          retire(s, id)
         })
       })
     },
@@ -311,13 +308,114 @@ export function localCreation(name = 'uroboros-character'): CreationPort {
     },
     inspect(id) {
       return run(name, both, 'readonly', s => readSelection(s, active =>
-        lookup(s, id, record => {
-          // La ausencia física no acredita que el identificador siga disponible.
-          s.read(s.store('settings').openCursor(retired(id)), mark => {
-            if (mark && (mark.value !== true || record)) return s.fail(malformed('retiredCharacterId'))
-            s.finish({ active, record, retired: mark !== null })
-          })
+        observe(s, id, target => {
+          if (target.state === 'invalid-mark' || target.state === 'collision')
+            return s.fail(malformed('retiredCharacterId'))
+          s.finish({ active, record: target.record, retired: target.state === 'retired' })
         })))
+    },
+  }
+}
+
+function transition(s: Session<CharacterRecord>, old: CharacterRecord, move: boolean, clear: boolean) {
+  if (clear) s.store('settings').delete(selection)
+  const now = new Date().toISOString()
+  write(s, { ...old, updatedAt: now, deletedAt: move ? now : null, revision: old.revision + 1 })
+}
+
+function retire<T>(s: Session<T>, id: string) {
+  s.store('settings').add(true, retired(id))
+  s.store('characters').delete(id)
+}
+
+function observe<T>(s: Session<T>, id: string, next: (value: TrashTarget) => void) {
+  lookup(s, id, record => {
+    if (record && record.character.id !== id) return s.fail(malformed('character.id'))
+    s.read(s.store('settings').openCursor(retired(id)), mark => {
+      if (mark && mark.value !== true) return next({ state: 'invalid-mark', record: null })
+      if (mark) return next({ state: record ? 'collision' : 'retired', record: null })
+      if (!record) return next({ state: 'missing', record: null })
+      next({ state: record.deletedAt === null ? 'available' : 'trash', record })
+    })
+  })
+}
+
+function snapshot<T>(s: Session<T>, id: string, next: (value: TrashSnapshot) => void) {
+  readSelection(s, active => observe(s, id, target => {
+    if (active === null) return next({ target, active: null })
+    const finish = (source: TrashTarget) => next({
+      target, active: { id: active, record: source.state === 'available' ? source.record : null },
+    })
+    if (active === id) return finish(target)
+    observe(s, active, finish)
+  }))
+}
+
+function validateCommand({ operation, id, revision, active }: TrashCommand) {
+  if (operation !== 'move' && operation !== 'restore' && operation !== 'delete') return malformed('operation')
+  if (!validId(id)) return invalid('id')
+  if (!Number.isSafeInteger(revision) || revision < 1) return invalid('expectedRevision')
+  if (active === null) return
+  if (!validId(active?.id) || !Number.isSafeInteger(active.revision) || active.revision < 1 ||
+      (active.id === id && (operation !== 'move' || revision !== active.revision))) return malformed('active')
+}
+
+function authorize(command: TrashCommand, view: TrashSnapshot): RepositoryError | undefined {
+  const { active, id, revision, operation } = command
+  const { target } = view
+  if (active?.id !== view.active?.id) return { code: 'INVALID_STATE', id: active?.id ?? id }
+  if (active) {
+    const source = view.active?.record
+    if (!source) return { code: 'INVALID_STATE', id: active.id }
+    if (source.revision !== active.revision) return {
+      code: 'REVISION_CONFLICT', id: active.id, expected: active.revision, actual: source.revision,
+    }
+  }
+  if (target.state === 'collision' || target.state === 'invalid-mark') return malformed('retiredCharacterId')
+  if (!target.record) return { code: 'NOT_FOUND', id }
+  if (target.record.revision !== revision)
+    return { code: 'REVISION_CONFLICT', id, expected: revision, actual: target.record.revision }
+  if ((operation === 'move') !== (target.state === 'available')) return { code: 'INVALID_STATE', id }
+  if (operation !== 'delete' && revision === Number.MAX_SAFE_INTEGER) return invalid('expectedRevision')
+}
+
+export function localTrash(name = 'uroboros-character'): TrashPort {
+  return {
+    async inspect(id) {
+      if (!validId(id)) throw invalid('id')
+      return run(name, both, 'readonly', s => snapshot(s, id, s.finish), 'existing')
+    },
+    async commit(input) {
+      let command: TrashCommand
+      try {
+        const { operation, id, revision, active } = input
+        command = { operation, id, revision, active: active === null ? null : { ...active } }
+      } catch { return { status: 'rejected', error: malformed('command') } }
+      const error = validateCommand(command)
+      if (error) return { status: 'rejected', error }
+      const { id, operation, active } = command
+      const clear = active?.id === id
+      let started = false
+      try {
+        const record = await run<CharacterRecord | null>(name, both, 'readwrite', s => {
+          started = true
+          snapshot(s, id, view => {
+            const failure = authorize(command, view)
+            if (failure) return s.fail(failure)
+            if (operation === 'delete') {
+              retire(s, id)
+              return s.finish(null)
+            }
+            transition(s, view.target.record!, operation === 'move', clear)
+          })
+        }, 'existing')
+        return { status: 'confirmed', command, record, selected: clear ? null : active?.id ?? null }
+      } catch (cause) {
+        // run solo rechaza por apertura, inicio u onabort. No inferir aborto de una respuesta perdida.
+        if (!cause || typeof cause !== 'object' || !('code' in cause)) return { status: 'uncertain', cause }
+        const error = cause as RepositoryError
+        return { status: started && error.code === 'STORAGE_ERROR' ? 'aborted' : 'rejected', error }
+      }
     },
   }
 }
