@@ -302,3 +302,29 @@ Sobre dac6b8afbb81b64d7a0501e6ec15b6acb0968c3f se aprueban los tres bloques y 60
 - DC3-05 A. Borrador en memoria con advertencia y confirmación específica. La creación definitiva requiere almacenamiento local funcional.
 
 Sin autorización de fusión, cierre de T05 ni inicio de T06. Véase el [informe de integración](F03-T05-C3.md).
+
+## F03-T06 · decisiones del propietario del 28/12/2026
+
+[Plan aprobado](https://chatgpt.com/space/page_a5e22663bc0881918c0aaab553fe658f). Opción A en las 19 decisiones. Solo se autoriza implementar [la entrega A](F03-T06-A.md).
+
+|ID T06|Decisión|
+|---|---|
+|F1|Conservar en papelera hasta eliminación manual, sin caducidad.|
+|F2|Enviar la ficha activa deja vacía la selección.|
+|F3|Restaurar conserva la selección sin abrir la ficha.|
+|F4|Operaciones individuales.|
+|T1|Puerto interno con precondiciones dentro de la transacción.|
+|T2|Tres entregas y tres PR independientes.|
+|T3|Comparar estado vigente y aceptar el límite A→B→A sin historial.|
+|S1|Guardado previo obligatorio coordinado en B.|
+|S2|Consultar ante incertidumbre sin repetir escrituras ni añadir recibos.|
+|S3|Confirmar el envío y reforzar la confirmación definitiva en C.|
+|S4|Proteger borradores y altas inciertas.|
+|V1|Acciones visibles y separadas.|
+|V2|Papelera dentro del selector.|
+|V3|Mostrar ID completo, fechas y revisión.|
+|V4|Diseño adaptable y accesible, con foco seguro.|
+|X1|Restauración directa desde papelera sin Deshacer automático.|
+|X2|Distinguir estados vacíos y evitar regenerar Wololo.|
+|Q1|Automatizar y registrar plataformas pendientes.|
+|E1|0 €/mes adicionales.|
