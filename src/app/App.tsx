@@ -94,6 +94,11 @@ function App() {
       target?.focus()
     }
   },[wizard,returnFocus,open])
+  useEffect(()=>{
+    if(!announcement.startsWith('✓')) return
+    const timeout=setTimeout(()=>announce(''),6500)
+    return ()=>clearTimeout(timeout)
+  },[announcement])
   function create(){
     const attempt=beginCreation(session,localCreation(),()=>window.sessionStorage)
     if(!attempt) return announce('Espera a que termine la operación de la sesión.')

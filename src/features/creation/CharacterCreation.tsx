@@ -1,3 +1,4 @@
+import {CreationConfirmation} from './CreationConfirmation'
 import {compatible, type Coordinator} from '../../application/creation/coordinator'
 import {Forms,Review} from './Forms'
 import {inspectDraft} from '../../application/creation/editor'
@@ -78,7 +79,7 @@ function Recovery({a,restore,discard,coordinator}:{coordinator?:Coordinator;a:At
 }
 
 type Props = { coordinator?:Coordinator; finish?:(message:string)=>void; storage:ReturnType<typeof openDraft>; reopen:()=>void }
-export function CharacterCreation({storage,reopen,coordinator}:Props) {
+export function CharacterCreation({storage,reopen,coordinator,finish}:Props) {
   const {recovery}=storage
   const [a,setAttempt]=useState<Attempt>()
   const [left,setLeft]=useState(false)
@@ -96,7 +97,7 @@ export function CharacterCreation({storage,reopen,coordinator}:Props) {
   const step=a?.step
   useEffect(()=>{
     const target=heading.current ?? (coordinator && document.querySelector<HTMLElement>('.cw h1'))
-    if(target){target.tabIndex=-1;target.focus({preventScroll:true})}
+    if(target){target.setAttribute('tabindex','-1');target.focus({preventScroll:true})}
     window.scrollTo(0,0)
   },[step,left,coordinator])
   useEffect(()=>{
@@ -165,6 +166,7 @@ export function CharacterCreation({storage,reopen,coordinator}:Props) {
       return <>{!saved && <p role="alert">{warning.unavailable}</p>}
         <ModeSelection live={!!coordinator} choose={mode=>change(startAttempt(mode,coordinator?.origin??{kind:'preview'},coordinator?.id))}/></>
     }
+    if(a.uncertain) return <section role="alert">No hemos podido confirmar el resultado. Comprueba la selección antes de continuar.</section>
     const report=inspectDraft(a.draft,a.id)
     const index=steps.indexOf(a.step)
     const go=(s:Step,defer=false)=>{if (s!==a.step) change(navigate(a,s,defer))}
@@ -183,7 +185,10 @@ export function CharacterCreation({storage,reopen,coordinator}:Props) {
         </article>:<Forms key={a.step} step={a.step} draft={a.draft} report={report} update={draft=>change({...a,draft})}/>}
         <footer>
           <button onClick={()=>index?go(steps[index-1]):cancel()}>← Atrás</button>
-          {index<6 && <button className="primary" onClick={()=>go(steps[index+1])}>Continuar →</button>}
+          {index===6 && coordinator && finish && <CreationConfirmation coordinator={coordinator}
+            valid={report.result.ok} saved={saved} attempt={a} finish={finish}
+            unsaved={()=>setSaved(false)} interrupted={()=>setAttempt({...a,uncertain:true})}/>}
+          {index<6 && <button className="primary"  onClick={()=>go(steps[index+1])}>Continuar →</button>}
           {index<6 && <button className="later" onClick={()=>go(steps[index+1],true)}>Completar después</button>}
           {index<6 && a.visited.includes('review') && <button onClick={()=>go('review')}>Volver a revisión</button>}
         </footer>
