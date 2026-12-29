@@ -1,3 +1,6 @@
+import type { ExportPort } from '../../application/exchange/port'
+import { limits } from '../../application/exchange/format.ts'
+import { ExportError } from '../../application/exchange/export.ts'
 import type { TrashCommand, TrashPort, TrashSnapshot, TrashTarget } from '../../application/trash'
 import type { CreationOrigin, CreationPort } from '../../application/creation/transition'
 import type { CharacterRepository } from '../../application/persistence/character-repository'
@@ -416,6 +419,76 @@ export function localTrash(name = 'uroboros-character'): TrashPort {
         const error = cause as RepositoryError
         return { status: started && error.code === 'STORAGE_ERROR' ? 'aborted' : 'rejected', error }
       }
+    },
+  }
+}
+
+// Cota inferior del JSON compacto de un registro plano ya validado.
+// Evita acumular cientos de fichas gigantes hasta llegar al serializador.
+// El cómputo exacto UTF-8 y la política completa siguen en ExchangeV1.
+function minimumSize(value: unknown): number {
+  if (typeof value === 'string') return value.length + 2
+  if (value === null || typeof value !== 'object') return 1
+  let size = 2
+  if (Array.isArray(value)) {
+    for (const item of value) size += minimumSize(item)
+  } else {
+    for (const [key, item] of Object.entries(value)) size += key.length + 3 + minimumSize(item)
+  }
+  return size
+}
+
+// El cursor entrega clones aislados. No abrir una conexión por ficha ni
+// prolongar la transacción durante la codificación o el gesto de descarga.
+export function localExport(name = 'uroboros-character'): ExportPort {
+  return {
+    async capture(target, signal) {
+      if (target !== null && !validId(target)) throw invalid('id')
+      let excessive = false
+      const result = await run<Awaited<ReturnType<ExportPort['capture']>>>(name, both, 'readonly', s => {
+        const records: CharacterRecord[] = []
+        const stop = () => s.fail(malformed('snapshot'))
+        if (signal.aborted) return stop()
+        if (target !== null) {
+          return snapshot(s, target, view => {
+            if (view.active && !view.active.record) return s.fail({ code: 'INVALID_STATE', id: view.active.id })
+            if (view.target.state !== 'available') return s.fail({ code: 'INVALID_STATE', id: target })
+            s.finish({ active: view.active?.record ?? null, records: [view.target.record] })
+          })
+        }
+        readSelection(s, selected => {
+          let remaining: number = limits.collection
+          let active: CharacterRecord | null = null
+          s.read(s.store('characters').openCursor(), cursor => {
+            if (signal.aborted) return stop()
+            if (!cursor) {
+              if (selected !== null && !active) return s.fail({ code: 'INVALID_STATE', id: selected })
+              return s.finish({ active, records })
+            }
+            const parsed = validateCharacterRecord(cursor.value)
+            if (!parsed.valid || parsed.value.character.id !== cursor.primaryKey) return stop()
+            const row = parsed.value
+            const id = row.character.id
+            s.read(s.store('settings').openCursor(retired(id)), mark => {
+              if (mark) return stop()
+              if (row.deletedAt === null) {
+                remaining -= minimumSize(row)
+                if (remaining < 0 || records.length >= limits.records) {
+                  excessive = true
+                  return stop()
+                }
+                if (selected === id) active = row
+                records.push(row)
+              }
+              cursor.continue()
+            })
+          })
+        })
+      }, 'existing').catch(error => {
+        if (excessive) throw new ExportError('ER07-05')
+        throw error
+      })
+      return result
     },
   }
 }

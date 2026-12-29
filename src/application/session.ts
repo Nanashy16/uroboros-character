@@ -1,3 +1,5 @@
+import type { ExportIntent, ExportPort } from './exchange/port'
+import { captureUntilCancelled, checkCut, expectations, ExportError, verifySnapshot } from './exchange/export.ts'
 import { createTrashCoordinator, type CreationGuard } from './trash-coordinator.ts'
 import type { TrashPort } from './trash'
 import { buildCharacterFromDraft } from './creation/build.ts'
@@ -94,7 +96,10 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       }
       cancelTimers()
       // Una revisión adoptada desde otra lectura invalida los intentos capturados.
-      if (confirmed && result && result !== 'new' && confirmed.revision !== result.revision) generation++
+      if (confirmed && result && result !== 'new' && confirmed.revision !== result.revision) {
+        generation++
+        invalidateExport()
+      }
       orphan = undefined
       if (!result || result === 'new') return publish(result === 'new' ? 'new' : 'empty')
       confirmed = result
@@ -106,7 +111,17 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     }
   }
 
+  let exportView = new AbortController()
+  let cancelCapture: (() => void) | undefined
+  function invalidateExport() {
+    const previous = exportView
+    exportView = new AbortController()
+    previous.abort()
+    cancelCapture?.()
+  }
+
   function resume() {
+    invalidateExport()
     if (resumeTrash) return resumeTrash()
     if (locked) { revalidate = true; return }
     if (!started || closed || blocked()) return
@@ -196,6 +211,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
 
   async function dispose() {
     closing = true
+    invalidateExport()
     listeners.clear()
     if (closeTrash) return closeTrash()
     if (locked) return
@@ -298,6 +314,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         } catch { /* tampoco hay evidencia de lectura */ }
         if (closing || generation !== epoch) return { status: 'closed', id }
         generation++
+        invalidateExport()
         fail({ code: 'INVALID_STATE' }, 'recover')
         return { status: 'uncertain', id, matchingSelection }
       } finally { release() }
@@ -308,6 +325,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     orphan = missing
     cancelTimers()
     generation++
+    invalidateExport()
     confirmed = record ?? undefined
     state = record ? {status:'saved', character:record.character} : {status:'empty'}
     listeners.forEach(fn => fn())
@@ -317,6 +335,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   async function recover(discard = false) {
     if (locked || closed || closing || operation || (changed() && !discard)) return
     locked = true
+    invalidateExport()
     publish('loading')
     try {
       const record = await load(false)
@@ -336,6 +355,58 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         adopt(null, (error as {id?: string}).id)
       else fail(error, discard ? 'discard' : 'recover')
     } finally { release() }
+  }
+
+  // Un consumidor por vista. La vista se renueva tras cambiar de sesión o reanudar.
+  function exporter(port: ExportPort, creation: CreationGuard, clock = () => new Date()) {
+    const epoch = generation
+    const view = exportView.signal
+    const available = () => {
+      try { return creation() === 'idle' } catch { return false }
+    }
+    return async (intent: ExportIntent, signal?: AbortSignal) => {
+      const current = () => {
+        if (closing || closed || signal?.aborted || view.aborted)
+          throw new ExportError('CANCELLED')
+        if (epoch !== generation) throw new ExportError('ER07-17')
+        if (!available()) throw new ExportError('BUSY')
+      }
+      current()
+      if (locked || (operation && !sending) || orphan || state.status === 'new') throw new ExportError('BUSY')
+      if (blocked()) throw new ExportError(state.status === 'conflict' ? 'ER07-17' :
+        state.status === 'error' ? 'ER07-16' : 'BUSY')
+      const { kind } = intent
+      const target = kind === 'character' ? intent.id : null
+      const expected = expectations(intent, confirmed)
+      const controller = new AbortController()
+      const cancel = () => controller.abort()
+      signal?.addEventListener('abort', cancel, { once: true })
+      cancelCapture = cancel
+      locked = true
+      let records
+      try {
+        // Nunca interrumpir una escritura propia, ni siquiera al cancelar.
+        const clean = await drain()
+        current()
+        if (!clean) throw new ExportError(state.status === 'conflict' ? 'ER07-17' : 'ER07-16')
+        const cut = await captureUntilCancelled(port, target, controller.signal)
+        current()
+        records = checkCut(cut, expected, confirmed)
+      } catch (error) {
+        current()
+        if (error instanceof ExportError) throw error
+        const code = (error as Partial<RepositoryError>)?.code
+        if (code === 'INVALID_DATA') throw new ExportError('INVALID')
+        if (code === 'INVALID_STATE' || code === 'NOT_FOUND') throw new ExportError('ER07-17')
+        throw new ExportError('STORAGE')
+      } finally {
+        signal?.removeEventListener('abort', cancel)
+        cancelCapture = undefined
+        release()
+      }
+      current()
+      return verifySnapshot(kind, records, clock, view)
+    }
   }
 
   // Un coordinador por generación visible. La reserva comparte el único
@@ -435,7 +506,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover, creator, trash,
+    dispose, select, recover, creator, trash, exporter,
     captureCreation(id:string, port:CreationPort) {
       const origin=creationOrigin()
       if(!origin || locked || closing || closed) return
