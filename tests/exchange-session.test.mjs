@@ -1,3 +1,4 @@
+import { calculateCharacterStats } from '../src/domain/uroboros/rules/character-stats.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -285,6 +286,7 @@ test('043–053/064–065 · Chrome, B → C → A, identidades, terceros y rein
       assert.equal(row.createdAt, row.updatedAt)
       assert.equal(new Date(row.createdAt).toISOString(), row.createdAt)
       assert.deepEqual(row.character, { ...source.character, id: result.id })
+      assert.deepEqual(calculateCharacterStats(row.character), calculateCharacterStats(source.character))
       after.rows = after.rows.filter(r => r !== row)
       assert.deepEqual(after, before)
       assert.equal(await p('api.check().then(v=>v.observation)'), 'matching')
@@ -365,4 +367,64 @@ test('102–105 · colisiones, aborto después de add, cuota inyectada y marca i
     assert.equal(await p('sendCopy()'), 'ER07-28')
     assert.deepEqual((await p('dump()')).rows, before.rows)
   })
+})
+
+test('043/061 · cancelar durante la reserva anterior al envío', async () => {
+  const { api, token, db } = await setup()
+  const pending = api.confirm(token)
+  assert.equal(api.cancel(), true)
+  assert.equal((await pending).status, 'cancelled')
+  assert.equal(db.writes, 0)
+  await api.open(bytes)
+  await api.preview(0)
+})
+
+test('098 · exportación comparte la reserva y la devuelve', async () => {
+  const { manager, api, token, db } = await setup(true)
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers()
+  const prepare = manager.exporter({ capture: () => { entered.resolve(); return gate.promise } }, () => 'idle')
+  const pending = prepare({ kind: 'character', id: 'A', revision: source.revision })
+  await entered.promise
+  await assert.rejects(api.confirm(token), code(21))
+  gate.resolve({ active: structuredClone(source), records: [structuredClone(source)] })
+  await pending
+  assert.equal(db.writes, 0)
+  await api.preview(0)
+})
+
+test('060 · reanudación anterior al envío invalida el consentimiento', async () => {
+  const { manager, api, token, db } = await setup(true)
+  await manager.resume()
+  await assert.rejects(api.confirm(token), code(23))
+  assert.equal(db.writes, 0)
+  await api.preview(0)
+})
+
+test('050 · revisión anterior, igual o superior y distinto nombre solo informan', async () => {
+  const { api, port } = await setup()
+  for (const delta of [-1,0,1]) {
+    const local = structuredClone(source)
+    local.revision -= delta
+    local.character.identity.name = 'Local'
+    port.inspect = async () => ({ active: null, original: 'available',
+      matches: [{ id: 'A', revision: local.revision, name: 'Local' }] })
+    const preview = await api.preview(0)
+    assert.equal(preview.revisionDifference, delta)
+    assert.equal(preview.source.character.identity.name, source.character.identity.name)
+    assert.equal(preview.view.matches[0].name, 'Local')
+  }
+})
+
+test('062 · consulta simultánea bloqueada, sin reenvío', async () => {
+  const { api, token, db } = await setup()
+  db.sending = () => { throw Error() }
+  await api.confirm(token)
+  const gate = Promise.withResolvers()
+  db.reading = () => gate.promise
+  const reading = api.check()
+  await assert.rejects(api.check(), code(21))
+  assert.equal(api.acknowledgeUncertainty(), false)
+  gate.resolve()
+  assert.equal((await reading).observation, 'matching')
+  assert.equal(db.writes, 1)
 })
