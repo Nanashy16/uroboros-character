@@ -63,7 +63,7 @@ const counts=async(p,sequence,commands,writes)=>{
 const msg=(p,str)=>wait(p,'document.body.innerText.includes('+JSON.stringify(str)+')')
 const other=move+'[data-id=B]',restore='[data-restore]',check='[data-check]'
 const ax=async p=>(await p.command('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored)
-async function pointer(p,s,touch=false){
+async function pointer(p,s,touch=false,sequence=[1,2]){
   await visible(p,s)
   // Esperar al pintado del diálogo y comprobar el destino antes del primer evento.
   // Los dos clics se emiten en las mismas coordenadas, sin reintentar la acción.
@@ -80,7 +80,7 @@ async function pointer(p,s,touch=false){
     throw Error('Sin destino estable para ${s}')
   })()`)
   if(touch)await p.command('Emulation.setTouchEmulationEnabled',{enabled:true})
-  for(const clickCount of [1,2]){
+  for(const clickCount of sequence){
     if(touch){
       await p.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]})
       await p.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
@@ -210,6 +210,34 @@ test('Auditoría C',{timeout:200000},async t=>{
     assert.equal(await intact(p,before),undefined)
     assert.ok((await raw(p)).keys.some(k=>Array.isArray(k)&&k[1]==='B'))
     await counts(p,'prepare prepare prepare prepare confirm',['B'],1)
+  })
+  // Forzar la segunda presión tras montar el diálogo, incluso con IndexedDB lento.
+  for(const target of [confirm,cancel])await run('INC-T06C-03 '+target,async(p,a)=>{
+    await size(p,phone)
+    const before=await add(p,a,[['B','Igual'],['C','Igual']])
+    await start(p)
+    await click(p,open)
+    await pointer(p,other,false,[1])
+    await expectFocus(p,cancel)
+    await p(`(()=>{
+      window.events=[]
+      for(const type of ['pointerdown','mousedown','focusin','mouseup','click'])
+        window.addEventListener(type,e=>events.push([type,e.detail,e.target.tagName,
+          document.activeElement.matches('[data-cancel]'),e.defaultPrevented]))
+      return true
+    })()`)
+    await pointer(p,target,false,[2])
+    const events=await p('events')
+    assert.ok(events.some(([type,n])=>type==='mousedown'&&n===2),JSON.stringify(events))
+    assert.ok(await p('document.activeElement.matches("[data-cancel]")'),JSON.stringify(events))
+    await counts(p,'prepare',[],0)
+    await tab(p)
+    await expectFocus(p,confirm)
+    await tab(p,true)
+    await expectFocus(p,cancel)
+    await escape(p)
+    await visible(p,other)
+    assert.deepEqual(await intact(p,before),before.rows.find(r=>r.character.id==='B'))
   })
   for(const kind of ['move','restore','touch','independent'])await run('R09–13 R19–20 '+kind,async(p,a)=>{
     await size(p,kind==='touch'?phone:desktop)
