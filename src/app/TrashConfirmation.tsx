@@ -58,7 +58,7 @@ export default function TrashConfirmation({flow}: {flow: ReturnType<typeof useTr
         </>}
         {ready.related && <p>Hay un borrador vinculado a esta ficha. Su origen podría dejar de ser compatible.</p>}
       </div>
-      {permanent && <label><input type="checkbox" checked={accepted}
+      {permanent && <label><input aria-describedby="trash-description" type="checkbox" checked={accepted}
         onChange={event=>setAccepted(event.target.checked)}/>Entiendo que esta acción es irreversible.</label>}
       <div className="row-actions">
         <button data-cancel onClick={cancel}>Cancelar</button>

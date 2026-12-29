@@ -31,6 +31,16 @@ const issues = {
   unreadable:'No se pudo comprobar la ficha. Vuelve a consultar la lista.',
 }
 
+function rejection(result: {status: keyof typeof issues; view?: {target: {state: string}}}, bin: boolean) {
+  if(result.status!=='stale') return issues[result.status]
+  const state=result.view?.target.state
+  const reason=state==='retired'?'El identificador está retirado.':
+    state==='collision'||state==='invalid-mark'?'La identidad es incoherente. Se han conservado los datos.':
+    state==='trash'&&!bin?'La ficha ya está en la papelera.':
+    state==='available'&&bin?'La ficha vuelve a estar disponible.':''
+  return reason?'El estado ha cambiado. '+reason:issues.stale
+}
+
 function explain(result: Extract<Result,{check:string}>) {
   const saved=result.status==='confirmed'
   const prefix=saved?'El cambio se ha guardado. ':'No podemos confirmar todavía el resultado. '
@@ -123,7 +133,7 @@ export function useTrash(session: Session, wizard: boolean, show: () => void) {
     // Si resume está comprobando la misma intención, confirm devuelve
     // blocked sin consumirla. Liberarla antes de retirar el diálogo.
     if(result.status==='blocked' && !retry) manager.cancel(intent)
-    finish({text:issues[result.status],alert:true,bin})
+    finish({text:rejection(result,bin),alert:true,bin})
   }
   const manage: Manage=async(operation,row)=>{
     if(busy.current || current.current) return
@@ -140,8 +150,12 @@ export function useTrash(session: Session, wizard: boolean, show: () => void) {
     const manager=session.trash(localTrash(),guard)
     const id=row.character.id
     const prepared=await manager.prepare({operation,id,revision:row.revision})
-    if(prepared.status!=='ready') return finish({bin,alert:true,text:issues[prepared.status]})
+    if(prepared.status!=='ready') return finish({bin,alert:true,text:rejection(prepared,bin)})
     const {intent}=prepared
+    if(operation!=='delete' && intent.command.revision===Number.MAX_SAFE_INTEGER){
+      manager.cancel(intent)
+      return finish({bin,alert:true,text:'No se puede incrementar la revisión de esta ficha. Se conserva sin cambios.'})
+    }
     const ticket={manager,intent}
     current.current=ticket
     let last=false

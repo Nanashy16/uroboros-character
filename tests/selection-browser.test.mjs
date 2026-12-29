@@ -324,6 +324,9 @@ test('A-04/A-05 · carga, errores, foco, teclado y selector integrado', {timeout
     await key('Tab',9)
     assert.equal(await p("document.activeElement.getAttribute('aria-current')"),'true')
     await key('Tab',9)
+    // La acción de envío del activo precede ahora a la segunda apertura.
+    assert.equal(await p("document.activeElement.matches('[data-move]') && document.activeElement.dataset.id===document.querySelector('[aria-current=true][data-open]').dataset.id"),true)
+    await key('Tab',9)
     const target=await p("document.activeElement.querySelector('strong').textContent")
     await p(holdOpen+';true')
     await key('Enter',13)

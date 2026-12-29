@@ -52,14 +52,17 @@ export default function Selector({active, close, choose, refresh, create, flow}:
     return () => node?.close()
   }, [])
   useLayoutEffect(()=>{
-    if(!notice) return
+    if(!notice) {
+      if(error) dialog.current?.querySelector<HTMLElement>('#selector-title')?.focus()
+      return
+    }
     const id=notice.focus ?? notice.restore
     const control=notice.restore?'[data-open]':trash?'[data-delete]':'[data-move]'
     const target=id && Array.from(document.querySelectorAll<HTMLElement>(control)).find(el=>el.closest<HTMLElement>('[data-id]')?.dataset.id===id)
     const heading=document.getElementById('selector-title')
     if(target) target.focus()
-    else if(!rows) heading?.focus()
-  },[notice,rows,trash])
+    else heading?.focus()
+  },[notice,rows,trash,error])
   useEffect(() => {
     let live = true
     // El primer efecto de StrictMode puede quedar anulado antes de abrir IndexedDB.
@@ -109,7 +112,7 @@ export default function Selector({active, close, choose, refresh, create, flow}:
       <h2 tabIndex={-1} id="selector-title">{trash?'Papelera':'Disponibles'}</h2>
       {close && <button disabled={busy} onClick={dismiss}>Cerrar</button>}
     </header>
-    {notice?.text && <div className="outcome" role={notice.alert?'alert':'status'}>
+    {notice?.text && !error && <div className="outcome" role={notice.alert?'alert':'status'}>
       {notice.text}
       {notice.moved && <button data-see onClick={()=>view(true)}>Ver papelera</button>}
     </div>}
@@ -123,14 +126,16 @@ export default function Selector({active, close, choose, refresh, create, flow}:
     {(error || !active) && <button disabled={busy} onClick={() => {
       // Sin ficha, App muestra la carga y remonta la lista tras recover.
       if (refresh && !trash && !error) return refresh()
+      document.getElementById('selector-title')?.focus()
       setRows(undefined)
       setError('')
       setVersion(n => n + 1)
     }}>{notice?.confirmed?'Actualizar lista':'Actualizar'}</button>}
     {trash ? rows && <TrashPanel rows={rows} disabled={busy} manage={act}/> :
       <div className="cards available">
-        {rows?.map((row,i)=>(
-          <button key={row.character.id} data-open data-restored={notice?.restore===row.character.id} data-id={row.character.id} style={{gridRow:2*i+1}}
+        {rows?.map(row=>(
+        <article key={row.character.id} aria-label={identity(row)}>
+          <button data-open data-restored={notice?.restore===row.character.id} data-id={row.character.id}
             disabled={busy} aria-current={row.character.id===active}
             aria-label={(row.character.id===active?'Volver a ':'Abrir ')+identity(row)}
             onClick={()=>void pick(row.character.id)}>
@@ -139,9 +144,7 @@ export default function Selector({active, close, choose, refresh, create, flow}:
             {row.character.identity.race && <span>{row.character.identity.race}</span>}
             <small onClick={e=>e.stopPropagation()}>ID · <bdi>{row.character.id}</bdi></small>
           </button>
-        ))}
-        {rows?.map((row,i)=>(
-          <div className="card-detail" key={row.character.id} style={{gridRow:2*i+2}}>
+          <div className="card-detail">
             <Details row={row} showId={false}/>
             <span data-move data-id={row.character.id} role="button" aria-disabled={busy} tabIndex={busy?-1:0}
               aria-label={'Enviar a la papelera a '+identity(row)} onClick={()=>act('move',row)}
@@ -152,6 +155,7 @@ export default function Selector({active, close, choose, refresh, create, flow}:
                 }
               }}>Enviar a la papelera</span>
           </div>
+        </article>
         ))}
       </div>}
     <div className="switch-view">
@@ -166,7 +170,8 @@ export default function Selector({active, close, choose, refresh, create, flow}:
       if(e.key!=='Tab') return
       const items=e.currentTarget.querySelectorAll<HTMLElement>('button:enabled,[role=button][tabindex="0"]')
       const first=items[0],last=items[items.length-1]
-      if(!first || document.activeElement===(e.shiftKey?first:last)){
+      if(!first || document.activeElement===(e.shiftKey?first:last) ||
+        (e.shiftKey && document.activeElement?.id==='selector-title')){
         e.preventDefault()
         const target=e.shiftKey?last:first
         target?.focus()

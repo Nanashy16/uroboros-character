@@ -101,3 +101,5 @@ html:has(.selector:modal) {overflow:hidden;min-width:0}
 html:has(.selector:modal) body,
 html:has(.selector:modal) #root {min-width:0}
 .app:has(.selector:modal) {overflow-x:clip}
+.selector .available article {display:grid;grid-template-columns:minmax(0,1fr)}
+.selector #selector-title:focus-visible {outline:3px solid #ffdb82}
