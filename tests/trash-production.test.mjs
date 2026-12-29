@@ -68,6 +68,19 @@ test('C129 · papelera de producción, perfil aislado',{timeout:160000},async t=
       await click(p,target)
       await focused(p,cancel)
       await shot(p,'V05-enviar-otro',desktop)
+      // PF25: simular la continuación del clic sobre la acción ya pintada en producción.
+      const point=await p(`(async()=>{
+        const button=document.querySelector('[data-confirm]')
+        button.scrollIntoView({block:'center',behavior:'instant'})
+        await new Promise(requestAnimationFrame)
+        const b=button.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2
+        if(document.elementFromPoint(x,y)!==button)throw Error('Destino incorrecto')
+        return {x,y}
+      })()`)
+      for(const type of ['mousePressed','mouseReleased']){
+        await p.command('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:2})
+        assert.ok(await p('document.activeElement.matches("[data-cancel]")'))
+      }
       await click(p,cancel)
       await focused(p,target)
       assert.deepEqual(await raw(p),initial)
