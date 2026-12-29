@@ -24,6 +24,10 @@ export default function TrashConfirmation({flow}: {flow: ReturnType<typeof useTr
   const row=ready?.intent.record
   return <dialog ref={dialog} className="selector trash-confirm" aria-labelledby="trash-title"
     aria-describedby="trash-description" onCancel={event=>{event.preventDefault();cancel()}}
+    onMouseDownCapture={event=>{
+      // El navegador mueve el foco antes del click. Conservarlo en la segunda presión.
+      if(event.button===0 && event.detail>1) event.preventDefault()
+    }}
     onClickCapture={event=>{
       // El segundo clic puede caer sobre Cancelar al sustituir la lista.
       if(event.detail>1){event.preventDefault();event.stopPropagation()}
