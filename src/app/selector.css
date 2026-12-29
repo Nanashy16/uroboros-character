@@ -94,3 +94,10 @@
   user-select:text;
   white-space:pre-wrap;
 }
+
+/* El diálogo tiene desplazamiento propio. La ficha inerte no debe reservar
+   una barra lateral ni imponer su ancho mínimo al documento. */
+html:has(.selector:modal) {overflow:hidden;min-width:0}
+html:has(.selector:modal) body,
+html:has(.selector:modal) #root {min-width:0}
+.app:has(.selector:modal) {overflow-x:clip}
