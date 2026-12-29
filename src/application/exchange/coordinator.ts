@@ -73,6 +73,9 @@ export function createImporter(port: ImportPort, context: () => Context, reserve
     const { origin, source, view } = intent
     const ticket = version
     intent = undefined
+    // Solo una confirmación válida releva el resultado anterior. available()
+    // protege el seguimiento incierto hasta su resolución explícita.
+    attempt = undefined
     busy = true
     try {
       return await reserve(origin, async () => {
