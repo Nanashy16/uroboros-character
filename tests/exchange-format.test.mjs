@@ -248,3 +248,53 @@ test('ruta de elemento incompleto sin contenido del personaje', () => {
   delete character(doc).inventory[0].name
   reject(() => deserialize(raw(doc)), 11, 'records[0].character.inventory[0].name')
 })
+
+function armorPieces(...values) {
+  return values.map((durability, i) => ({ id: 'armor-' + i, name: 'Pieza', tier: 1, durability }))
+}
+
+for (const [kind, index, durability] of [
+  ['character', 0, -1],
+  ['character', 0, -0.25],
+  ['collection', 0, -1],
+  ['collection', 1, -0.25],
+]) {
+  for (const operation of ['serialize', 'deserialize']) {
+    test(`INC-T07A-01 · ${operation} ${kind} registro ${index} durabilidad ${durability}`, () => {
+      const doc = example(kind)
+      doc.records[index].character.equipment.armor = armorPieces(0, durability, 1.5)
+      const before = structuredClone(doc)
+      const bytes = raw(doc)
+      const snapshot = Buffer.from(bytes)
+      let result
+      assert.throws(() => {
+        result = operation === 'serialize' ? serialize(doc) : deserialize(bytes)
+      }, {
+        name: 'ExchangeError', code: 'ER07-14', category: 'functional',
+        path: `records[${index}].character.equipment.armor[1].durability`,
+      })
+      assert.equal(result, undefined)
+      assert.deepEqual(doc, before)
+      assert.deepEqual(bytes, snapshot)
+    })
+  }
+}
+
+test('INC-T07A-01 · conserva cero, enteros y decimales positivos sin máximo añadido', () => {
+  const doc = example('collection')
+  character(doc).equipment.armor = armorPieces(0, 1, 0.125, Number.MAX_VALUE)
+  assert.deepEqual(deserialize(raw(doc)).document, doc)
+  roundTrip(doc)
+})
+
+test('OBS-T07A-01 · conserva la fila 0/0 hasta que el reducer procesa la cantidad', () => {
+  const doc = example()
+  const c = character(doc)
+  c.inventory[0].quantity = 0
+  assert.equal(c.inventory[0].equippedQuantity, 0)
+  const copy = character(roundTrip(doc).document)
+  assert.deepEqual(copy.inventory, c.inventory)
+  const next = characterReducer(copy, { type: 'CHANGE_ITEM_QUANTITY', id: 'i1', amount: -1 })
+  assert.deepEqual(next.inventory, [])
+  assert.deepEqual(copy.inventory, c.inventory)
+})
