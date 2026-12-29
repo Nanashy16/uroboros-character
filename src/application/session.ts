@@ -1,3 +1,5 @@
+import { createImporter } from './exchange/coordinator.ts'
+import { equivalent, ImportError, type ImportPort } from './exchange/port.ts'
 import type { ExportIntent, ExportPort } from './exchange/port'
 import { captureUntilCancelled, checkCut, expectations, ExportError, verifySnapshot } from './exchange/export.ts'
 import { createTrashCoordinator, type CreationGuard } from './trash-coordinator.ts'
@@ -409,6 +411,43 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     }
   }
 
+  let imports: ReturnType<typeof createImporter> | undefined
+  function importer(port: ImportPort, creation: CreationGuard, generate?: () => string, clock?: () => Date) {
+    function context() {
+      let idle = false
+      try { idle = creation() === 'idle' } catch { /* guardia no disponible */ }
+      if (!idle || closing || closed || blocked() || orphan || state.status === 'new' ||
+          (operation && !sending)) throw new ImportError(21)
+      return { signal: exportView.signal, active: structuredClone(confirmed ?? null) }
+    }
+    imports ??= createImporter(port, () => {
+      if (locked) throw new ImportError(21)
+      return context()
+    }, async (origin, send) => {
+      if (locked) throw new ImportError(21)
+      context()
+      if (origin.signal.aborted) throw new ImportError(23)
+      locked = true
+      try {
+        if (!await drain()) throw new ImportError(21)
+        if (origin.signal.aborted || !equivalent(context().active, origin.active)) throw new ImportError(23)
+        return await send()
+      } finally {
+        try {
+          while (revalidate && !closing && !blocked()) {
+            revalidate = false
+            const current = await load(false)
+            if (!closing && !revalidate && !equivalent(current, confirmed ?? null))
+              fail({ code: 'INVALID_STATE' }, 'recover')
+          }
+        } catch (error) {
+          if (!closing) fail(error, 'recover')
+        } finally { release() }
+      }
+    }, generate, clock)
+    return imports
+  }
+
   // Un coordinador por generación visible. La reserva comparte el único
   // consumidor de drain con select, creator, recover y dispose.
   function trash(port: TrashPort, creation: CreationGuard) {
@@ -506,7 +545,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover, creator, trash, exporter,
+    dispose, select, recover, creator, trash, exporter, importer,
     captureCreation(id:string, port:CreationPort) {
       const origin=creationOrigin()
       if(!origin || locked || closing || closed) return

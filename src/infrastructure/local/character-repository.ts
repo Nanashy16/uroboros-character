@@ -1,3 +1,4 @@
+import { equivalent, ImportError, type ImportPort, type ImportView } from '../../application/exchange/port.ts'
 import type { ExportPort } from '../../application/exchange/port'
 import { limits } from '../../application/exchange/format.ts'
 import { ExportError } from '../../application/exchange/export.ts'
@@ -489,6 +490,93 @@ export function localExport(name = 'uroboros-character'): ExportPort {
         throw error
       })
       return result
+    },
+  }
+}
+
+const comparable = (name: string) => name.trim().normalize('NFC').toLowerCase()
+
+// El mismo recorrido produce los avisos y los revalida bajo el bloqueo de escritura.
+function inspectImport<T>(s: Session<T>, source: CharacterRecord, next: (view: ImportView) => void) {
+  const id = source.character.id
+  const name = comparable(source.character.identity.name)
+  const corrupt = () => s.fail(malformed('import'))
+  snapshot(s, id, ({ active, target }) => {
+    if ((active && !active.record) || target.state === 'collision' || target.state === 'invalid-mark')
+      return corrupt()
+    const view: ImportView = {
+      active: active?.record ?? null, original: active?.id === id ? 'selected' : target.state, matches: [],
+    }
+    s.read(s.store('characters').openCursor(), cursor => {
+      if (!cursor) return next(view)
+      const parsed = validateCharacterRecord(cursor.value)
+      if (!parsed.valid || parsed.value.character.id !== cursor.primaryKey) return corrupt()
+      const { character, revision, updatedAt, deletedAt } = parsed.value
+      if (character.id !== id && comparable(character.identity.name) !== name) return cursor.continue()
+      s.read(s.store('settings').openCursor(retired(character.id)), mark => {
+        if (mark) return corrupt()
+        view.matches.push({ id: character.id, name: character.identity.name, revision, updatedAt, deletedAt })
+        cursor.continue()
+      })
+    })
+  })
+}
+
+export function localImport(name = 'uroboros-character'): ImportPort {
+  return {
+    async inspect(source) {
+      try {
+        return await run<ImportView>(name, both, 'readonly', s =>
+          inspectImport(s, source, s.finish), 'existing')
+      } catch (error) {
+        throw new ImportError((error as RepositoryError)?.code === 'INVALID_DATA' ? 28 : 30)
+      }
+    },
+    async insert(input, preview, copy) {
+      const [source, expected] = structuredClone([input, copy])
+      const view = structuredClone(preview)
+      const id = expected.character.id
+      let rejection: ImportError | undefined
+      let attempted = false
+      try {
+        await run<CharacterRecord>(name, both, 'readwrite', s => {
+          const reject = (code: 22 | 23 | 25 | 28) => {
+            rejection = new ImportError(code)
+            s.fail(malformed('import'))
+          }
+          inspectImport(s, source, current => {
+            if (!equivalent(current.active, view.active)) return reject(23)
+            if (!equivalent(current, view)) return reject(22)
+            if (id === source.character.id || !validId(id)) return reject(25)
+            observe(s, id, target => {
+              if (target.state === 'invalid-mark' || target.state === 'collision') return reject(28)
+              if (target.state !== 'missing') return reject(25)
+              if (expected.revision !== 1 || expected.deletedAt !== null ||
+                  expected.createdAt !== expected.updatedAt ||
+                  !equivalent(expected.character, { ...source.character, id }) ||
+                  !validateCharacterRecord(expected).valid) return reject(28)
+              attempted = true
+              write(s, expected, true)
+            })
+          })
+        }, 'existing')
+      } catch (error) {
+        if (rejection) throw rejection
+        const failure = error as RepositoryError
+        if (failure.code === 'DUPLICATE_ID') throw new ImportError(25)
+        if (failure.code === 'INVALID_DATA') throw new ImportError(28)
+        if (failure.code === 'STORAGE_ERROR' && (failure.cause as DOMException)?.name === 'QuotaExceededError')
+          throw new ImportError(26)
+        throw new ImportError(attempted ? 27 : 30)
+      }
+    },
+    check(id) {
+      return run<Awaited<ReturnType<ImportPort['check']>>>(name, both, 'readonly', s =>
+        snapshot(s, id, ({ active, target }) => {
+          if (target.state === 'collision' || target.state === 'invalid-mark' || (active && !active.record))
+            return s.fail(malformed('import'))
+          s.finish({ active: active?.record ?? null, record: target.record, retired: target.state === 'retired' })
+        }), 'existing')
     },
   }
 }
