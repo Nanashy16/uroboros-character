@@ -52,6 +52,9 @@ function checkRecord(input: unknown, index: number, ids: Set<string>, notices: N
   for (const [name, attr] of Object.entries(c.attributes)) unique(attr.skills, 'attributes.' + name + '.skills')
   for (const field of ['talents', 'miracles', 'masteries'] as const) unique(c[field], field)
   unique(c.equipment.armor, 'equipment.armor')
+  c.equipment.armor.forEach(({ durability }, i) => {
+    if (durability < 0) fail(14, root + 'equipment.armor[' + i + '].durability')
+  })
   const { mainHand, secondaryHand } = c.equipment
   if (mainHand && !mainHand.id.trim()) fail(13, root + 'equipment.mainHand.id')
   if (secondaryHand && (!secondaryHand.id.trim() || secondaryHand.id === mainHand?.id)) {
