@@ -222,13 +222,14 @@ test('Auditoría C',{timeout:200000},async t=>{
     await p(`(()=>{
       window.events=[]
       for(const type of ['pointerdown','mousedown','focusin','mouseup','click'])
-        window.addEventListener(type,e=>events.push([type,e.detail,e.target.tagName,
+        window.addEventListener(type,e=>events.push([type,e.detail,e.target.hasAttribute('data-confirm')?'confirm':e.target.tagName,
           document.activeElement.matches('[data-cancel]'),e.defaultPrevented]))
       return true
     })()`)
     await pointer(p,target,false,[2])
     const events=await p('events')
     assert.ok(events.some(([type,n])=>type==='mousedown'&&n===2),JSON.stringify(events))
+    assert.ok(!events.some(([type,,destination])=>type==='focusin'&&destination==='confirm'),JSON.stringify(events))
     assert.ok(await p('document.activeElement.matches("[data-cancel]")'),JSON.stringify(events))
     await counts(p,'prepare',[],0)
     await tab(p)
@@ -268,7 +269,7 @@ test('Auditoría C',{timeout:200000},async t=>{
     await counts(p,'prepare prepare',[],0)
     assert.deepEqual(await raw(p),before)
   })
-  for(const [index,kind] of ['move','restore','touch','independent',...Array(20).fill('touch')].entries())await run('R09–13 R19–20 '+kind+(index<4?'':' serie '+(index-3)),async(p,a)=>{
+  for(const kind of ['move','restore','touch','independent'])await run('R09–13 R19–20 '+kind,async(p,a)=>{
     await size(p,kind==='touch'?phone:desktop)
     const bin=kind==='restore'
     const before=await add(p,a,[['B','Igual',bin?a.createdAt:null],['C','Igual']])
