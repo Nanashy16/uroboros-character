@@ -328,3 +328,27 @@ Sin autorización de fusión, cierre de T05 ni inicio de T06. Véase el [informe
 |X2|Distinguir estados vacíos y evitar regenerar Wololo.|
 |Q1|Automatizar y registrar plataformas pendientes.|
 |E1|0 €/mes adicionales.|
+
+## F03-T07 · Intercambio JSON
+
+El propietario aprueba las 19 opciones A del [plan original](UROBOROS-F03-T07-Planificacion.md#ae-decisiones-pendientes). Solo autoriza implementar A y abrir su PR. Los límites requieren medición. Sin permiso de fusión.
+
+- T07-F1 Individual y todos los disponibles, cubre cambio de equipo.
+- T07-F2 Selectiva de una en una, protege novedades.
+- T07-F3 Solo disponibles, evita rescate accidental.
+- T07-I1 Siempre nueva, respeta historia desconocida.
+- T07-I2 Nombre literal e ID visible, fiel.
+- T07-X1 Conservar incluso nula, menor efecto.
+- T07-T1 Persistida tras drenaje, coherente.
+- T07-A1 Puerto dedicado sobre V2, atomicidad.
+- T07-J1 Sobre V1 y lista de registros, lector común.
+- T07-S1 Claves estrictas y avisos manuales, evita pérdidas.
+- T07-S2 Medir y aplicar simetría, protege ida y vuelta.
+- T07-S3 Validar y releer, sin firma ni garantía de origen.
+- T07-R1 Consulta por ID en memoria, evita reenvío.
+- T07-V1 Panel único y atajo de ficha, menos saturación.
+- T07-V2 Nombre neutro y UTC, privacidad.
+- T07-C1 Selector y descarga nativos, cobertura amplia.
+- T07-Q1 Cuatro PR, revisión acotada.
+- T07-Q2 Automática y humana bloqueantes, física de seguimiento.
+- T07-E1 APIs nativas y dependencias actuales, sin altas.

@@ -1,0 +1,192 @@
+{
+  "format": "uroboros",
+  "kind": "collection",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-29T12:00:00Z",
+  "app": "uroboros-character",
+  "records": [
+    {
+      "schemaVersion": 1,
+      "createdAt": "2026-12-01T10:00:00Z",
+      "updatedAt": "2026-12-28T11:00:00Z",
+      "revision": 4,
+      "deletedAt": null,
+      "character": {
+        "id": "demo-01",
+        "identity": {
+          "name": "Bruma",
+          "race": "R",
+          "ethics": "E",
+          "mentality": "M",
+          "style": "S",
+          "biography": "Línea 1\nÁrbol 🦉"
+        },
+        "racialTraits": [],
+        "progression": {
+          "totalXp": 10,
+          "availableXp": 4,
+          "ethicsXp": 2,
+          "mentalityXp": 2,
+          "styleXp": 2
+        },
+        "attributes": {
+          "strength": {
+            "value": 2,
+            "skills": []
+          },
+          "dexterity": {
+            "value": 2,
+            "skills": []
+          },
+          "vitality": {
+            "value": 2,
+            "skills": []
+          },
+          "intelligence": {
+            "value": 2,
+            "skills": []
+          },
+          "wisdom": {
+            "value": 2,
+            "skills": []
+          },
+          "energy": {
+            "value": 2,
+            "skills": []
+          }
+        },
+        "resources": {
+          "health": {
+            "current": 3,
+            "maximum": 5
+          },
+          "mana": {
+            "current": 2,
+            "maximum": 4
+          }
+        },
+        "combat": {
+          "initiative": 1,
+          "dodge": 1,
+          "physicalProtection": 0,
+          "magicalProtection": {
+            "fire": 0,
+            "water": 0,
+            "light": 0,
+            "arcane": 0,
+            "earth": 0,
+            "wind": 0,
+            "darkness": 0
+          }
+        },
+        "equipment": {
+          "armor": []
+        },
+        "inventory": [
+          {
+            "id": "i1",
+            "name": "Cuerda",
+            "category": "Objetos Varios",
+            "quantity": 2,
+            "equippedQuantity": 0
+          }
+        ],
+        "talents": [],
+        "miracles": [],
+        "masteries": [],
+        "money": 0
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "createdAt": "2026-12-01T10:00:00Z",
+      "updatedAt": "2026-12-28T11:00:00Z",
+      "revision": 4,
+      "deletedAt": null,
+      "character": {
+        "id": "demo-02",
+        "identity": {
+          "name": "Niebla",
+          "race": "R",
+          "ethics": "E",
+          "mentality": "M",
+          "style": "S"
+        },
+        "racialTraits": [],
+        "progression": {
+          "totalXp": 10,
+          "availableXp": 4,
+          "ethicsXp": 2,
+          "mentalityXp": 2,
+          "styleXp": 2
+        },
+        "attributes": {
+          "strength": {
+            "value": 2,
+            "skills": []
+          },
+          "dexterity": {
+            "value": 2,
+            "skills": []
+          },
+          "vitality": {
+            "value": 2,
+            "skills": []
+          },
+          "intelligence": {
+            "value": 2,
+            "skills": []
+          },
+          "wisdom": {
+            "value": 2,
+            "skills": []
+          },
+          "energy": {
+            "value": 2,
+            "skills": []
+          }
+        },
+        "resources": {
+          "health": {
+            "current": 3,
+            "maximum": 5
+          },
+          "mana": {
+            "current": 2,
+            "maximum": 4
+          }
+        },
+        "combat": {
+          "initiative": 1,
+          "dodge": 1,
+          "physicalProtection": 0,
+          "magicalProtection": {
+            "fire": 0,
+            "water": 0,
+            "light": 0,
+            "arcane": 0,
+            "earth": 0,
+            "wind": 0,
+            "darkness": 0
+          }
+        },
+        "equipment": {
+          "armor": []
+        },
+        "inventory": [
+          {
+            "id": "i1",
+            "name": "Cuerda",
+            "category": "Objetos Varios",
+            "quantity": 2,
+            "equippedQuantity": 0
+          }
+        ],
+        "talents": [],
+        "miracles": [],
+        "masteries": [],
+        "money": 0
+      }
+    }
+  ]
+}
