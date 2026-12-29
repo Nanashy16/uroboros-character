@@ -1,3 +1,4 @@
+import { ImportError } from '../src/application/exchange/port.ts'
 import { calculateCharacterStats } from '../src/domain/uroboros/rules/character-stats.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -428,3 +429,67 @@ test('062 · consulta simultánea bloqueada, sin reenvío', async () => {
   assert.equal((await reading).observation, 'matching')
   assert.equal(db.writes, 1)
 })
+
+for (const mode of ['abort', 'quota', 'collision', 'stale', 'success', 'uncertain', 'cancel']) {
+  test('INC-T07C-01 · segunda importación ' + mode, async () => {
+    const { api, db, port } = await setup()
+    const rows = new Map()
+    const reads = []
+    let sequence = 0
+    db.generate = () => 'new-' + (++sequence)
+    const second = structuredClone(source)
+    second.character.id = 'second'
+    const records = [source, second]
+    await api.open(serialize({ ...file, kind: 'collection', records }))
+    const failure = { abort: 27, quota: 26, collision: 25, stale: 22 }[mode]
+    let sends = 0
+    port.insert = async (_, view, record) => {
+      sends++
+      if (sends === 2 && failure) throw new ImportError(failure)
+      const id = record.character.id
+      rows.set(id, structuredClone(record))
+      if (sends === 2 && mode === 'uncertain') throw Error('lost')
+    }
+    port.check = async id => {
+      reads.push(id)
+      return { active: null, retired: false, record: structuredClone(rows.get(id)) }
+    }
+    const first = await api.preview(0)
+    assert.deepEqual(await api.confirm(first.token), { status: 'confirmed', id: 'new-1' })
+    const original = structuredClone(rows.get('new-1'))
+    const next = await api.preview(1)
+    await assert.rejects(api.confirm(first.token), code(22))
+    assert.equal(api.result().id, 'new-1')
+    const pending = api.confirm(next.token)
+    const during = api.result()
+    if (mode === 'cancel') assert.equal(api.cancel(), true)
+    if (failure) await assert.rejects(pending, code(failure))
+    else assert.equal((await pending).status, mode === 'cancel' ? 'cancelled' :
+      mode === 'uncertain' ? 'uncertain' : 'confirmed')
+    if (failure || mode === 'cancel') {
+      const result = api.result()
+      const check = await api.check().catch(error => error.code)
+      assert.deepEqual({ result, check, reads }, { result: undefined, check: 'ER07-21', reads: [] })
+      assert.equal(rows.size, 1)
+    } else {
+      const status = mode === 'uncertain' ? 'uncertain' : 'confirmed'
+      if (mode === 'uncertain') {
+        await assert.rejects(api.preview(0), code(21))
+        await assert.rejects(api.confirm(next.token), code(21))
+        await assert.rejects(api.open(bytes), code(21))
+      }
+      assert.deepEqual(api.result(), { status, id: 'new-2' })
+      for (let i = 0; i < 2; i++) {
+        const observed = await api.check()
+        assert.equal(observed.status, status)
+        assert.equal(observed.id, 'new-2')
+        assert.equal(observed.observation, 'matching')
+      }
+      assert.deepEqual(reads, ['new-2', 'new-2'])
+      assert.equal(rows.size, 2)
+    }
+    assert.equal(during, undefined)
+    assert.equal(sends, mode === 'cancel' ? 1 : 2)
+    assert.deepEqual(rows.get('new-1'), original)
+  })
+}
