@@ -1,0 +1,181 @@
+{
+  "format": "uroboros",
+  "kind": "character",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-29T12:00:00Z",
+  "app": "uroboros-character",
+  "records": [
+    {
+      "schemaVersion": 1,
+      "createdAt": "2026-12-01T10:00:00Z",
+      "updatedAt": "2026-12-28T11:00:00Z",
+      "revision": 4,
+      "deletedAt": null,
+      "character": {
+        "id": "demo-01",
+        "identity": {
+          "name": "Bruma",
+          "race": "R",
+          "ethics": "E",
+          "mentality": "M",
+          "style": "S",
+          "biography": "Línea 1\nÁrbol 🦉"
+        },
+        "racialTraits": [
+          {
+            "id": "r",
+            "name": "R",
+            "description": "Árbol"
+          }
+        ],
+        "progression": {
+          "totalXp": 10,
+          "availableXp": 4,
+          "ethicsXp": 2,
+          "mentalityXp": 2,
+          "styleXp": 2
+        },
+        "attributes": {
+          "strength": {
+            "value": 2,
+            "skills": [
+              {
+                "id": "b",
+                "name": "b",
+                "value": 2.5
+              },
+              {
+                "id": "a",
+                "name": "a",
+                "value": 2.5
+              }
+            ]
+          },
+          "dexterity": {
+            "value": 2,
+            "skills": []
+          },
+          "vitality": {
+            "value": 2,
+            "skills": []
+          },
+          "intelligence": {
+            "value": 2,
+            "skills": []
+          },
+          "wisdom": {
+            "value": 2,
+            "skills": []
+          },
+          "energy": {
+            "value": 2,
+            "skills": []
+          }
+        },
+        "resources": {
+          "health": {
+            "current": 3,
+            "maximum": 5
+          },
+          "mana": {
+            "current": 2,
+            "maximum": 4
+          }
+        },
+        "combat": {
+          "initiative": 1,
+          "dodge": 1,
+          "physicalProtection": 0,
+          "magicalProtection": {
+            "fire": 0,
+            "water": 1,
+            "light": 2,
+            "arcane": 3,
+            "earth": 4,
+            "wind": 5,
+            "darkness": 6
+          }
+        },
+        "equipment": {
+          "mainHand": {
+            "id": "w",
+            "name": "W",
+            "tier": 2,
+            "impact": 1,
+            "damage": "1d6"
+          },
+          "secondaryHand": {
+            "id": "s",
+            "name": "S",
+            "tier": 1,
+            "impact": 0,
+            "damage": "1"
+          },
+          "armor": [
+            {
+              "id": "z",
+              "name": "Z",
+              "tier": 1,
+              "durability": 0
+            }
+          ]
+        },
+        "inventory": [
+          {
+            "id": "i1",
+            "name": "Cuerda",
+            "category": "Objetos Varios",
+            "quantity": 2,
+            "equippedQuantity": 1,
+            "tier": 1
+          }
+        ],
+        "talents": [
+          {
+            "id": "manual:x",
+            "name": "X",
+            "description": "<script>",
+            "requirements": "R",
+            "actionType": "A",
+            "source": "Propia"
+          }
+        ],
+        "miracles": [
+          {
+            "id": "manual:x",
+            "name": "X",
+            "description": "<script>",
+            "requirements": "R",
+            "actionType": "A",
+            "source": "Propia"
+          }
+        ],
+        "masteries": [
+          {
+            "id": "manual:x",
+            "name": "X",
+            "description": "<script>",
+            "requirements": "R",
+            "actionType": "A",
+            "source": "Propia"
+          }
+        ],
+        "money": 0.125,
+        "ruleModifiers": {
+          "penalty": 0.5,
+          "maxHealthBonus": 1.5,
+          "maxHealthReduction": 2.5,
+          "maxHealthMultiplier": 3.5,
+          "maxManaBonus": 4.5,
+          "maxManaReduction": 5.5,
+          "maxManaMultiplier": 6.5,
+          "initiativeBonus": 7.5,
+          "initiativeReduction": 8.5,
+          "dodgeEquipmentBonus": 9.5,
+          "dodgeTemporaryBonus": 10.5,
+          "dodgeReduction": 11.5
+        }
+      }
+    }
+  ]
+}
