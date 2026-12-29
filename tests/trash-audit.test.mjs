@@ -65,8 +65,20 @@ const other=move+'[data-id=B]',restore='[data-restore]',check='[data-check]'
 const ax=async p=>(await p.command('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored)
 async function pointer(p,s,touch=false){
   await visible(p,s)
-  const pt=await p(`(()=>{const n=document.querySelector('${s}');n.scrollIntoView({block:'center'})
-    const b=n.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`)
+  // Esperar al pintado del diálogo y comprobar el destino antes del primer evento.
+  // Los dos clics se emiten en las mismas coordenadas, sin reintentar la acción.
+  const pt=await p(`(async()=>{
+    const n=document.querySelector('${s}')
+    n.scrollIntoView({block:'center',behavior:'instant'})
+    let last
+    for(let i=0;i<60;i++){
+      await new Promise(requestAnimationFrame)
+      const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2
+      if(last?.x===x && last.y===y && n.contains(document.elementFromPoint(x,y)))return {x,y}
+      last={x,y}
+    }
+    throw Error('Sin destino estable para ${s}')
+  })()`)
   if(touch)await p.command('Emulation.setTouchEmulationEnabled',{enabled:true})
   for(const clickCount of [1,2]){
     if(touch){
@@ -200,12 +212,19 @@ test('Auditoría C',{timeout:200000},async t=>{
     await counts(p,'prepare prepare prepare prepare confirm',['B'],1)
   })
   for(const kind of ['move','restore','touch','independent'])await run('R09–13 R19–20 '+kind,async(p,a)=>{
+    await size(p,kind==='touch'?phone:desktop)
     const bin=kind==='restore'
     const before=await add(p,a,[['B','Igual',bin?a.createdAt:null],['C','Igual']])
     await start(p)
     await p('window.gate=Promise.withResolvers();true')
     await click(p,open)
-    if(bin){await click(p,view);await pointer(p,restore)}
+    if(bin){
+      await click(p,view)
+      await p('window.readGate=Promise.withResolvers();window.trace=[];document.addEventListener("click",e=>trace.push([e.target.innerText,e.detail]),true);true')
+      await pointer(p,restore)
+      assert.deepEqual(await p('trace[0]'),['Restaurar',1])
+      await p('readGate.resolve()')
+    }
     else{
       await pointer(p,other)
       await expectFocus(p,cancel)
