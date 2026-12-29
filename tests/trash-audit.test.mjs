@@ -239,7 +239,36 @@ test('Auditoría C',{timeout:200000},async t=>{
     await visible(p,other)
     assert.deepEqual(await intact(p,before),before.rows.find(r=>r.character.id==='B'))
   })
-  for(const kind of ['move','restore','touch','independent'])await run('R09–13 R19–20 '+kind,async(p,a)=>{
+  for(const mode of ['lectura retenida','toque','doble toque'])await run('INC-T06C-03 '+mode,async(p,a)=>{
+    await size(p,phone)
+    const before=await add(p,a,[['B','Igual'],['C','Igual']])
+    await start(p)
+    await click(p,open)
+    if(mode==='lectura retenida'){
+      await p('window.readGate=Promise.withResolvers();true')
+      await pointer(p,other,false,[1])
+      await msg(p,'comprobando la ficha')
+      await pointer(p,'.trash-confirm button',false,[2])
+      await counts(p,'prepare',[],0)
+      await p('readGate.resolve()')
+    }else{
+      await p('window.taps=0;document.addEventListener("touchstart",()=>taps++,true);true')
+      const taps=mode==='toque'?[1]:[1,2]
+      await pointer(p,other,true,taps)
+      assert.equal(await p('taps'),taps.length)
+    }
+    await expectFocus(p,cancel)
+    await counts(p,'prepare',[],0)
+    await pointer(p,cancel,false,[1])
+    await expectFocus(p,other)
+    await pointer(p,other,false,[1])
+    await expectFocus(p,cancel)
+    await escape(p)
+    await expectFocus(p,other)
+    await counts(p,'prepare prepare',[],0)
+    assert.deepEqual(await raw(p),before)
+  })
+  for(const [index,kind] of ['move','restore','touch','independent',...Array(20).fill('touch')].entries())await run('R09–13 R19–20 '+kind+(index<4?'':' serie '+(index-3)),async(p,a)=>{
     await size(p,kind==='touch'?phone:desktop)
     const bin=kind==='restore'
     const before=await add(p,a,[['B','Igual',bin?a.createdAt:null],['C','Igual']])
