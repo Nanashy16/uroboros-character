@@ -14,6 +14,7 @@ import { CharacterCreation } from '../features/creation/CharacterCreation'
 import '../features/creation/creation.css'
 import { beginCreation, type Coordinator } from '../application/creation/coordinator'
 import { localCreation } from '../infrastructure/local/character-repository'
+import RecoveryPanel from './RecoveryPanel'
 import ExchangePanel from './ExchangePanel'
 import { useExchange } from './useExchange'
 import { startEmpty } from '../infrastructure/local/start-empty'
@@ -101,13 +102,17 @@ function App() {
   const [files, setFiles] = useState<'selector' | 'sheet'>()
   const [restoreFiles, restore] = useState(false)
   const [imported, highlight] = useState<string>()
+  const [review, setReview] = useState<'files' | 'selector' | 'error'>()
+  const [returnReview, returning] = useState(false)
   const fileEntry = {
+    review: () => { flow.clear(); setReview('selector') },
+    returnReview,
     files: () => { flow.clear(); setFiles('selector') },
     restoreFiles, imported,
   }
   useEffect(() => {
-    if (!files && restoreFiles) queueMicrotask(() => restore(false))
-  }, [files, restoreFiles])
+    if (!files && !review && restoreFiles) queueMicrotask(() => restore(false))
+  }, [files, review, restoreFiles])
   const management=flow.panel && <TrashConfirmation flow={flow}/>
   const [announcement,announce]=useState('')
   const [returnFocus,setReturnFocus]=useState(false)
@@ -151,6 +156,13 @@ function App() {
     flow.clear()
     setWizard(attempt)
   }
+  useEffect(() => {
+    if (!review && returnReview) {
+      const entry = document.querySelector<HTMLElement>('[data-review]') ?? trigger.current
+      entry?.focus()
+      queueMicrotask(() => returning(false))
+    }
+  }, [review, returnReview])
   if(wizard) return <CharacterCreation storage={wizard.storage} coordinator={wizard}
     reopen={()=>{setWizard(undefined);setReturnFocus(true)}}
     finish={message=>{
@@ -162,7 +174,26 @@ function App() {
       setReturnFocus(true)
     }}/>
   const retry = code === 'STORAGE_ERROR' && <button type="button" onClick={session.retry}>Reintentar</button>
-  const panel = files && <ExchangePanel exchange={exchange} active={character?.id}
+  const reviewError = !flow.panel && !review && !files && status !== 'loading' && code &&
+    <button data-review onClick={() => setReview('error')}>Revisar datos locales</button>
+  const panel = review ? <RecoveryPanel session={session} list={exchange.list}
+    leave={characters => {
+      if (characters) {
+        setFiles(undefined)
+        setOpen(true)
+        highlight(undefined)
+      }
+      setReview(undefined)
+      returning(true)
+    }}/> : files && <ExchangePanel review={saved => {
+    if (saved) {
+      highlight(saved)
+      setFiles(undefined)
+      setOpen(true)
+      restore(true)
+      setReview('selector')
+    } else setReview('files')
+  }} returnReview={returnReview} exchange={exchange} active={character?.id}
     sheet={files === 'sheet'} choose={choose}
     leave={(destination, id) => {
       highlight(id)
@@ -184,8 +215,9 @@ function App() {
     <main className="app session-panel" role="status">
       <h1>{labels[status]}</h1>
       {code && errors[code]} {retry}
+      {code !== 'INVALID_STATE' && reviewError}
       {code==='INVALID_DATA' && <p>Recarga la página para volver a consultar los datos.</p>}
-      {!files && (management || ((status === 'empty' || code === 'INVALID_STATE') &&
+      {!review && !files && (management || ((status === 'empty' || code === 'INVALID_STATE') &&
         <Selector {...fileEntry} flow={flow} create={create} choose={choose} refresh={() => {flow.clear();void session.recover()}} />))}
       {announcement && <p>{announcement}</p>}
       {status === 'new' && <section className="welcome">
@@ -195,7 +227,7 @@ function App() {
         <button data-demo disabled={starting} onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>
         <button data-empty disabled={starting} onClick={beginEmpty}>Empezar sin personaje</button>
         <p>Esta opción termina la bienvenida sin crear una ficha. Después podrás importar desde Archivos.</p>
-        <p>Tus personajes se guardan en este navegador.</p>
+        <p>Tus personajes se guardan en este navegador. ¿Faltan fichas? Comprueba el perfil y el dispositivo que usabas. Busca una copia antes de empezar.</p>
       </section>}
     </main>
   </>
@@ -219,11 +251,11 @@ function App() {
 
       {announcement && <p className="created-notice" role="status">{announcement}
         <button onClick={()=>announce('')}>Cerrar aviso</button></p>}
-      {!files && (management || (open && !blocked && <Selector {...fileEntry} flow={flow} create={create} active={character.id} choose={choose}
+      {!review && !files && (management || (open && !blocked && <Selector {...fileEntry} flow={flow} create={create} active={character.id} choose={choose}
         close={close} />))}
       {blocked && <div role="alert" className="session-panel">
         {flow.notice?.alert && <p>{flow.notice.text}</p>}
-        {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}
+        {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry} {reviewError}
         {status === 'conflict' && <>
           <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>
           {kept && <span>Vista local conservada sin sobrescribir la ficha.</span>}

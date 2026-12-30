@@ -208,7 +208,9 @@ test('Producción, cierre sin aceptar y error de lectura', {timeout:90000}, asyn
       if(document.body.innerText.includes('válidos'))return true
       await new Promise(r=>setTimeout(r,40))
     }throw Error(document.body.innerText)})()`)
-    assert.equal(await q("document.querySelectorAll('button').length"),0)
+    // T08.D permite únicamente consultar el diagnóstico ante una selección ilegible.
+    assert.deepEqual(await q("Array.from(document.querySelectorAll('button'), b => b.textContent)"),
+      ['Revisar datos locales'])
     await dimensions(q,'main.session-panel')
     await p(`IDBFactory.prototype.open=()=>{throw new Error('almacenamiento no disponible')}
       window.dispatchEvent(new Event('pageshow'))`)

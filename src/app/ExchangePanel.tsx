@@ -10,6 +10,8 @@ import { date } from './useExchange'
 import { ExchangeDetails } from './ExchangeDetails'
 
 type Props = {
+  review: (saved?: string) => void
+  returnReview: boolean
   exchange: Exchange
   active?: string
   sheet: boolean
@@ -53,7 +55,8 @@ function explain(error: unknown) {
 
 const reference = (row: CharacterRecord) => ({id: row.character.id, revision: row.revision})
 
-export default function ExchangePanel({exchange, active: origin, sheet, choose, leave}: Props) {
+export default function ExchangePanel({review, returnReview, exchange, active: origin, sheet, choose, leave}: Props) {
+  const restore = useRef(returnReview)
   const [active] = useState(origin)
   const {importer, downloads} = exchange
   const dialog = useRef<HTMLDialogElement>(null)
@@ -94,7 +97,7 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
     exchange.list().then(list => {
       if (version !== ticket.current) return
       setRows(ordered(list, active))
-      show({kind:sheet && active && !versionList ? 'single' : 'home'})
+      show({kind:!restore.current && sheet && active && !versionList ? 'single' : 'home'})
     }).catch(error => {
       if (version !== ticket.current) return
       report(explain(error))
@@ -107,7 +110,10 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
     // Un segundo toque puede caer sobre un control recién montado.
     pointerReady.current = performance.now() + 400
     node.scrollTop = 0
-    node.querySelector('h2')?.focus()
+    if (restore.current && step.kind === 'home') {
+      restore.current = false
+      node.querySelector<HTMLButtonElement>('[data-review]')?.focus()
+    } else node.querySelector('h2')?.focus()
   }, [step.kind])
 
   useLayoutEffect(() => {
@@ -290,6 +296,7 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
           <button data-single onClick={() => { report(''); announce(''); show({kind:'single'}) }}>Exportar personaje</button>
           <button data-all onClick={() => { report(''); announce(''); show({kind:'all'}) }}>Copiar todos los disponibles ({rows.length})</button>
         </div>}
+      <button data-review onClick={() => review()}>Revisar datos locales</button>
       <button data-back onClick={back}>{sheet ? 'Volver a la ficha' : 'Volver a Personajes'}</button>
     </>}
     {step.kind === 'waiting' && <p role="status">{step.label}</p>}
@@ -354,7 +361,8 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
     {step.kind === 'saved' && <>
       <p className="outcome"><bdi>{rows.find(item => item.character.id === step.id)?.character.identity.name}</bdi> ID de la copia · <bdi>{step.id}</bdi></p>
       {step.list === 'failed' ? <>
-        <p role="alert">Copia creada. Lista sin actualizar.</p>
+        <p role="alert">Copia creada. Lista sin actualizar. No vuelvas a importarla.</p>
+        <button data-review onClick={() => review(step.id)}>Revisar datos locales</button>
         <button data-refresh onClick={() => void refresh(step.id)}>Actualizar lista</button>
       </> : step.list === 'done' ?
         <button data-open-copy onClick={() => void openCopy(step.id)}>Abrir copia</button>

@@ -136,3 +136,13 @@ html:has(.selector:modal) #root {min-width:0}
 /* Archivos permanece montado al cambiar la selección. Su fondo inerte
    es hermano del diálogo, a diferencia del selector de Personajes. */
 .exchange:modal + .app {overflow-x:clip}
+
+.recovery:modal + .app {overflow-x:clip}
+.selector.recovery {font-size:1rem;scroll-padding:8px}
+.selector.recovery > * {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.selector.recovery .review-row {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:left}
+.recovery bdi {white-space:pre-wrap}
+.recovery summary {min-height:44px;cursor:pointer;padding-block:10px;color:#edd29a}
+.session-panel > [data-review] {min-height:44px;min-width:44px;margin:10px;max-width:calc(100% - 20px);overflow-wrap:anywhere;background:#292824;color:#faf6ed;border:1px solid #bca981}
+[data-review]:focus-visible {outline:3px solid #ffdb82;outline-offset:2px}
+.selector .review-primary {background:#e5cb8e;color:#17150f}

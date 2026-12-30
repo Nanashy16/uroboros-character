@@ -204,7 +204,9 @@ test('C · integración de desarrollo con StrictMode',{timeout:150000},async t=>
     await text(q,'datos no son válidos')
     assert.equal((await raw(q)).active,false)
     await raw(p,'s.put('+JSON.stringify(a.character.id)+',"activeCharacterId");')
-    assert.equal(await q('document.querySelectorAll("button").length'),0)
+    // T08.D permite únicamente consultar el diagnóstico ante una selección ilegible.
+    assert.deepEqual(await q("Array.from(document.querySelectorAll('button'), b => b.textContent)"),
+      ['Revisar datos locales'])
     await q.command('Page.reload')
     await new Promise(resolve=>setTimeout(resolve,250))
     await visible(q,open)
