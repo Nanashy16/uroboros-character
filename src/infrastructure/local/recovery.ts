@@ -1,3 +1,6 @@
+import { stop, type Capture, type RescuePort } from '../../application/recovery/rescue.ts'
+import { productionKey } from '../../application/creation/coordinator.ts'
+import { openScopedDraft } from '../../application/creation/temporary.ts'
 import type { Inspection, Inventory, RecoveryPort, RowState } from '../../application/recovery/inspect'
 import { CHARACTER_SCHEMA_VERSION } from '../../application/persistence/character-record.ts'
 import { validateCharacterRecord } from '../../application/persistence/validation/validate-record.ts'
@@ -21,9 +24,19 @@ function failure(error: unknown): Inspection {
   return { status: 'incomplete', reason: cause instanceof BudgetExceeded ? 'budget' : 'read' }
 }
 
-export function localRecovery(name = 'uroboros-character'): RecoveryPort {
-  return {
-    inspect: () => run<Inspection>(name, ['characters', 'settings'], 'readonly', s => {
+export function rescueGuard(busy: () => boolean) {
+  return () => {
+    const draft = openScopedDraft(() => window.sessionStorage, productionKey).recovery
+    if (draft.kind === 'ready' && draft.attempt.uncertain) return 'uncertain'
+    if (draft.kind !== 'absent' && draft.kind !== 'ready') return 'unknown'
+    return draft.kind === 'ready' || busy() ? 'open' : 'idle'
+  }
+}
+
+export function localRecovery(name = 'uroboros-character'): RecoveryPort & RescuePort {
+  function inspect(target?: string, signal?: AbortSignal, found?: Partial<Capture>) {
+    return run<Inspection>(name, ['characters', 'settings'], 'readonly', s => {
+      signal?.throwIfAborted()
       const characters = s.store('characters')
       const settings = s.store('settings')
       if (!compatibleSchema(characters, settings))
@@ -41,6 +54,7 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort {
       let total = 0
       function scan(store: IDBObjectStore, visit: (key: IDBValidKey, value: unknown) => void, end: () => void) {
         s.read(store.openCursor(), cursor => {
+          signal?.throwIfAborted()
           if (!cursor) return end()
           const key = cursor.primaryKey
           const value = cursor.value
@@ -61,6 +75,7 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort {
           rows.set(key, { state: future ? 'future' : 'invalid' })
           return
         }
+        if (found && key === target) found.record = parsed.value
         const { deletedAt, revision } = parsed.value
         rows.set(key, { state: deletedAt === null ? 'available' : 'trash', revision })
       }
@@ -70,6 +85,7 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort {
           if (validId(value)) {
             if (value.length > remaining) throw new BudgetExceeded()
             active = value
+            if (found) found.selected = value
           } else {
             result.selection = 'invalid'
             result.configurationErrors++
@@ -94,6 +110,20 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort {
         }
         s.finish(result)
       }))
-    }, 'existing').catch(failure),
+    }, 'existing').catch(failure)
+  }
+  return {
+    inspect: () => inspect(),
+    async captureAvailable(id, signal) {
+      const found: Partial<Capture> = {}
+      const view = await inspect(id, signal, found)
+      signal.throwIfAborted()
+      if (view.status === 'incomplete' && view.reason === 'budget') stop('036')
+      if (view.status !== 'complete') stop('008')
+      // Un enlace literal roto se distingue de una selección ilegible.
+      if (view.selection === 'invalid' && found.selected === undefined) stop('008')
+      if (!found.record || !view.available.some(row => row.id === id)) stop('035')
+      return { record: found.record, selected: found.selected, selection: view.selection }
+    },
   }
 }

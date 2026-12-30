@@ -1,29 +1,35 @@
 import { validateDocument } from './compatibility.ts'
-import { fail, limits, type ExchangeV1 } from './format.ts'
+import { fail, limits, materialize, type ExchangeV1 } from './format.ts'
 import { safeKey, scan, unicode } from './tokens.ts'
 
 export function deserialize(bytes: Uint8Array) {
+  return read(bytes, false)
+}
+
+function read(bytes: Uint8Array, recovery: boolean) {
   if (!(bytes instanceof Uint8Array)) fail(6)
   if (bytes.byteLength > limits.collection) fail(5)
-  let text: string
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { fail(6) }
-  const { kind } = scan(text)
+  const text = materialize(recovery, () => new TextDecoder('utf-8', { fatal: true }).decode(bytes), 6)
+  const { kind } = scan(text, recovery)
   if (kind === 'character' && bytes.byteLength > limits.character) fail(5)
-  return validateDocument(JSON.parse(text))
+  const document: unknown = materialize(recovery, () => JSON.parse(text))
+  return validateDocument(document)
 }
 
 // Recorrido de datos planos sin invocar getters, toJSON ni iteradores del documento.
 // Contabiliza cada aparición de un objeto compartido, incluso en grafos cíclicos.
-function encode(input: unknown) {
-  const encoder = new TextEncoder()
+function encode(input: unknown, recovery: boolean) {
+  const encoder = materialize(recovery, () => new TextEncoder())
   let budget: number = limits.collection
   let nodes = 0
+
+  const utf8 = (text: string) => materialize(recovery, () => encoder.encode(text))
 
   function quoted(text: string) {
     if (text.length > budget) fail(5)
     unicode(text)
-    const token = JSON.stringify(text)
-    budget -= encoder.encode(token).length
+    const token = materialize(recovery, () => JSON.stringify(text))
+    budget -= utf8(token).length
     return token
   }
   function visit(value: unknown, depth: number): string {
@@ -52,14 +58,17 @@ function encode(input: unknown) {
       safeKey(key)
       const field = Object.getOwnPropertyDescriptor(value, key)
       if (!field?.enumerable || !('value' in field)) fail(11)
-      return (list ? '' : quoted(key) + ':') + visit(field.value, depth + 1)
+      if (list) return visit(field.value, depth + 1)
+      const name = quoted(key)
+      const content = visit(field.value, depth + 1)
+      return materialize(recovery, () => name + ':' + content)
     })
-    return list ? '[' + parts.join(',') + ']' : '{' + parts.join(',') + '}'
+    return materialize(recovery, () => (list ? '[' : '{') + parts.join(',') + (list ? ']' : '}'))
   }
 
   const text = visit(input, 1)
   if (budget < 0) fail(5)
-  return encoder.encode(text)
+  return utf8(text)
 }
 
 function equivalent(a: unknown, b: unknown): boolean {
@@ -70,9 +79,10 @@ function equivalent(a: unknown, b: unknown): boolean {
     keys.every(key => Object.hasOwn(b, key) && equivalent(Reflect.get(a, key), Reflect.get(b, key)))
 }
 
-export function serialize(document: ExchangeV1): Uint8Array {
-  const bytes = encode(document)
-  const copy = deserialize(bytes)
+export function serialize(document: ExchangeV1, purpose: 'export' | 'recovery' = 'export'): Uint8Array {
+  const recovery = purpose === 'recovery'
+  const bytes = encode(document, recovery)
+  const copy = read(bytes, recovery)
   if (!equivalent(document, copy.document)) fail(11)
   return bytes
 }
