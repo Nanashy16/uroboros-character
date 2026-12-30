@@ -405,3 +405,30 @@ test('F03-T08.B · 029 036 048 049 · compatibilidad y límites individuales',as
   character.identity.name='x'.repeat(4*1024**2)
   await assert.rejects(manager.preview(ref),{code:'ER08-036'})
 })
+
+test('AUD-B-01 · CA08-036 · fallo de asignación al serializar y reintento',async t=>{
+  const {readFileSync}=await import('node:fs')
+  const {createSession}=await import('../src/application/session.ts')
+  const {verifySnapshot}=await import('../src/application/exchange/export.ts')
+  const {deserialize}=await import('../src/application/exchange/codec.ts')
+  const record=JSON.parse(readFileSync(new URL('./fixtures/exchange/full.json',import.meta.url))).records[0]
+  const ref={id:record.character.id,revision:record.revision}
+  const s=createSession(async()=>null)
+  await s.start()
+  const manager=s.rescue({captureAvailable:async()=>structuredClone({record,selection:'none'})},()=>'idle')
+  const failAllocation=()=>t.mock.method(TextEncoder.prototype,'encode',()=>{
+    throw new RangeError('allocation failed')
+  },{times:1})
+  const code=error=>error.code
+  failAllocation()
+  const preview=await manager.preview(ref).catch(code)
+  const intent=await manager.preview(ref)
+  failAllocation()
+  const prepare=await manager.prepare(intent).catch(code)
+  failAllocation()
+  assert.throws(()=>verifySnapshot('character',[record],()=>new Date(),new AbortController().signal),
+    {code:'ER07-18'})
+  const file=await manager.prepare(await manager.preview(ref))
+  assert.deepEqual(deserialize(file.bytes()).document.records,[record])
+  assert.deepEqual({preview,prepare},{preview:'ER08-036',prepare:'ER08-036'})
+})

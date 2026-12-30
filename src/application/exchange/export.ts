@@ -104,9 +104,12 @@ function verify(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock:
 
 export type VerifiedExport = ReturnType<typeof verify>
 
-export function verifySnapshot(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date, lifetime: AbortSignal) {
+export function verifySnapshot(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date,
+  lifetime: AbortSignal, purpose: 'export' | 'recovery' = 'export') {
   try { return verify(kind, records, clock, lifetime) }
   catch (error) {
+    // El rescate distingue la falta de memoria de un documento inválido.
+    if (purpose === 'recovery' && error instanceof RangeError) throw error
     if (error instanceof ExchangeError && ['ER07-05', 'ER07-15'].includes(error.code))
       throw new ExportError('ER07-05')
     throw new ExportError('ER07-18')
