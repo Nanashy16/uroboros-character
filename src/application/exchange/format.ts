@@ -50,3 +50,14 @@ export class ExchangeError extends Error {
 export function fail(id: keyof typeof errors, path = '$'): never {
   throw new ExchangeError(id, path)
 }
+
+// Solo para conversiones y ensamblado de datos planos con tamaños y profundidad
+// acotados. No envolver validadores, reloj, comparaciones ni código del consumidor.
+export function materialize<T>(recovery: boolean, convert: () => T, invalid?: 6 | 7): T {
+  try { return convert() }
+  catch (error) {
+    if (recovery && error instanceof RangeError) fail(5)
+    if (invalid !== undefined) fail(invalid)
+    throw error
+  }
+}

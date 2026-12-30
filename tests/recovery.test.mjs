@@ -406,12 +406,7 @@ test('F03-T08.B · 029 036 048 049 · compatibilidad y límites individuales',as
   await assert.rejects(manager.preview(ref),{code:'ER08-036'})
 })
 
-for (const [target, method, stage] of [
-  [TextEncoder.prototype, 'encode', 'codificación'],
-  [TextDecoder.prototype, 'decode', 'decodificación'],
-  [JSON, 'parse', 'cadena JSON'],
-  [JSON, 'parse', 'documento JSON'],
-]) test('AUD-B-01 · CA08-036 · fallo de asignación en '+stage+' y reintento',async t=>{
+async function rescueFixture(t){
   const {readFileSync}=await import('node:fs')
   const {createSession}=await import('../src/application/session.ts')
   const {verifySnapshot}=await import('../src/application/exchange/export.ts')
@@ -422,13 +417,33 @@ for (const [target, method, stage] of [
   const s=createSession(async()=>null,save)
   await s.start()
   const manager=s.rescue({captureAvailable:async()=>structuredClone({record,selection:'none'})},()=>'idle')
+  t.after(()=>s.dispose())
+  return {record,ref,manager,save,verifySnapshot,deserialize}
+}
+
+for (const [target, method, stage, matches] of [
+  [TextEncoder.prototype, 'encode', 'codificación', input=>input.startsWith('"')],
+  [TextEncoder.prototype, 'encode', 'codificación final', input=>input.startsWith('{')],
+  [JSON, 'stringify', 'serialización de cadena', (input,_,record)=>input===record.character.identity.name],
+  [Array.prototype, 'join', 'ensamblado del documento', (sep,parts)=>sep===',' && parts[0]?.startsWith?.('"format":')],
+  [Array.prototype, 'join', 'ensamblado de lista', (sep,parts)=>sep===',' && parts[0]?.startsWith?.('{')],
+  [TextDecoder.prototype, 'decode', 'decodificación'],
+  [JSON, 'parse', 'cadena JSON', input=>input.startsWith('"')],
+  [JSON, 'parse', 'documento JSON', input=>input.startsWith('{')],
+]) test('AUD-B-01 · CA08-036 · fallo de asignación en '+stage+' y reintento',async t=>{
+  const {record,ref,manager,save,verifySnapshot,deserialize}=await rescueFixture(t)
+  // MockTracker.method no admite Array.prototype como destino.
+  const original=target[method]
+  t.after(()=>{ target[method]=original })
+  let hits=0
   function failAllocation(){
-    const original=target[method]
-    const mock=t.mock.method(target,method,function(input){
-      if(stage==='documento JSON' && !input.startsWith('{')) return original.call(this,input)
-      mock.mock.restore()
+    assert.equal(target[method],original)
+    target[method]=function(...args){
+      if(matches && !matches(args[0],this,record)) return original.apply(this,args)
+      hits++
+      target[method]=original
       throw new RangeError('allocation failed')
-    })
+    }
   }
   const code=error=>error.code
   failAllocation()
@@ -436,6 +451,7 @@ for (const [target, method, stage] of [
   const intent=await manager.preview(ref)
   failAllocation()
   const prepare=await manager.prepare(intent).catch(code)
+  await assert.rejects(manager.prepare(intent),{code:'ER08-035'})
   failAllocation()
   assert.throws(()=>verifySnapshot('character',[record],()=>new Date(),new AbortController().signal),
     {code:'ER07-18'})
@@ -446,6 +462,7 @@ for (const [target, method, stage] of [
     assert.throws(()=>deserialize(file.bytes()),{code:'ER07-06'})
     assert.throws(()=>deserialize(Uint8Array.of(0xff)),{code:'ER07-06'})
   }
+  assert.equal(hits,method==='decode'?4:3)
   assert.equal(save.mock.callCount(),0)
   assert.deepEqual({preview,prepare},{preview:'ER08-036',prepare:'ER08-036'})
 })
@@ -454,4 +471,24 @@ test('AUD-B-01 · un reloj inválido no es un fallo de asignación',async()=>{
   const {verifySnapshot}=await import('../src/application/exchange/export.ts')
   assert.throws(()=>verifySnapshot('character',[],()=>new Date(NaN),new AbortController().signal,'recovery'),
     {code:'ER07-18'})
+})
+
+for (const [stage, alter] of [
+  ['validación', row=>{ row.revision=0 }],
+  ['equivalencia', row=>{ row.character.identity.name+='!' }],
+]) test('AUD-B-01 · '+stage+' en relectura no es agotamiento de recursos',async t=>{
+  const {record,ref,manager,deserialize}=await rescueFixture(t)
+  const parse=JSON.parse
+  const mock=t.mock.method(JSON,'parse',text=>{
+    const value=parse(text)
+    if(text.startsWith('{')){
+      mock.mock.restore()
+      alter(value.records[0])
+    }
+    return value
+  })
+  await assert.rejects(manager.preview(ref),{code:'ER08-029'})
+  assert.equal(JSON.parse,parse)
+  const file=await manager.prepare(await manager.preview(ref))
+  assert.deepEqual(deserialize(file.bytes()).document.records,[record])
 })

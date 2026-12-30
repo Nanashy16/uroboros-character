@@ -1,4 +1,4 @@
-import { fail, limits } from './format.ts'
+import { fail, limits, materialize } from './format.ts'
 
 // Compara significando y exponente decimales sin expandir potencias.
 // Así 1.20e1 equivale a 12, pero 1.0000000000000001 no equivale a 1.
@@ -42,11 +42,7 @@ export function scan(text: string, recovery = false) {
     if (!take('"')) fail(7)
     while (pos < text.length) {
       if (take('"')) {
-        let value: string
-        try { value = JSON.parse(text.slice(start, pos)) } catch (error) {
-          if (recovery && error instanceof RangeError) fail(5)
-          fail(7)
-        }
+        const value: string = materialize(recovery, () => JSON.parse(text.slice(start, pos)), 7)
         unicode(value)
         return value
       }
