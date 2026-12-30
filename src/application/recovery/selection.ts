@@ -1,19 +1,23 @@
-import type { Inspection, RecoveryPort } from './inspect'
+import type { Inspection, Inventory, RecoveryPort } from './inspect'
 
 export type Proof = {
   id: string
   reason: 'trash' | 'missing' | 'retired'
-  entries: string[]
+  firstInstall: Inventory['firstInstall']
+  retired: string[]
+  entries: { id: string, revision: number, trash: boolean, literal: string }[]
 }
 type Intent = Readonly<Pick<Proof, 'id' | 'reason'> & { generation: number }>
-export type Refusal = { status: 'blocked', inspection?: Inspection, code?: string }
+type Change = 'reason' | 'configuration' | 'retirements' | 'records' | 'content' | 'older' | 'newer'
+export type Refusal = { change?: Change, status: 'blocked', inspection?: Inspection, code?: string }
 export type Outcome = Refusal | { status: 'confirmed', code?: 'ER08-032' }
   | { status: 'aborted', code: 'ER08-012' | 'ER08-013' | 'ER08-014' }
   | { status: 'uncertain', code: 'ER08-017', observed?: Inspection }
 
 export interface SelectionPort extends RecoveryPort {
   diagnose(signal: AbortSignal): Promise<Proof | Refusal>
-  clearOrphan(expected: Proof, check: () => void): Promise<Outcome>
+  inspect(signal?: AbortSignal): Promise<Inspection>
+  clearOrphan(expected: Proof, check: () => void, signal: AbortSignal): Promise<Outcome>
 }
 
 const busy: Refusal = { status: 'blocked', code: 'ER08-040' }
@@ -85,12 +89,12 @@ export function selectionManager(port: SelectionPort, generation: number, lifeti
         result = await bounded(signal => port.clearOrphan(proof, () => {
           signal.throwIfAborted()
           current.check(proof.id)
-        }))
+        }, signal))
       } catch {
         result = { status: 'uncertain', code: 'ER08-017' }
       }
       if (result.status === 'uncertain') {
-        try { result.observed = await bounded(() => port.inspect()) } catch { /* sin lectura fiable */ }
+        try { result.observed = await bounded(signal => port.inspect(signal)) } catch { /* sin lectura fiable */ }
       }
       if (result.status === 'confirmed') {
         try {

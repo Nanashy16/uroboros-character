@@ -75,9 +75,18 @@ export interface Session<T> {
 // Una conexión por operación. Las solicitudes encadenadas se programan
 // dentro del evento de IndexedDB para mantener activa la transacción.
 export async function run<T>(name: string, stores: string[], mode: IDBTransactionMode,
-  start: (session: Session<T>) => void, installing: boolean | 'existing' = false): Promise<T> {
+  start: (session: Session<T>) => void, installing: boolean | 'existing' = false,
+  signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
   const db = await open(name, installing)
+  let cancel: (() => void) | undefined
+  let closing = false
+  function close() {
+    if (!closing) db.close()
+    closing = true
+  }
   try {
+    signal?.throwIfAborted()
     return await new Promise<T>((resolve, reject) => {
       let tx: IDBTransaction
       try { tx = db.transaction(stores, mode) }
@@ -102,6 +111,14 @@ export async function run<T>(name: string, stores: string[], mode: IDBTransactio
         try { action() }
         catch (cause) { fail(storage(cause)) }
       }
+      if (signal) {
+        cancel = () => {
+          // close impide reutilizar la conexión mientras termina el aborto.
+          try { tx.abort() } catch { /* ya finalizada o en confirmación */ }
+          close()
+        }
+        signal.addEventListener('abort', cancel, { once: true })
+      }
       guard(() => start({
         store: key => tx.objectStore(key),
         read(request, next) {
@@ -111,5 +128,8 @@ export async function run<T>(name: string, stores: string[], mode: IDBTransactio
         fail,
       }))
     })
-  } finally { db.close() }
+  } finally {
+    if (cancel) signal?.removeEventListener('abort', cancel)
+    close()
+  }
 }

@@ -502,7 +502,7 @@ async function correctionSetup() {
     const db=await request(indexedDB.open(name))
     const tx=db.transaction(['characters','settings'],'readwrite')
     const c=tx.objectStore('characters'), s=tx.objectStore('settings')
-    const row=await request(c.get('ok'))
+    const row=await request(c.get(String(action).startsWith('trash-')?'trash':'ok'))
     switch(action) {
       case 'none': s.delete(key); break
       case 'target-corrupt': row.character.id='gone'; c.put({...row,revision:0}); break
@@ -517,7 +517,13 @@ async function correctionSetup() {
       case 'return': row.character.id='gone'; c.put(row); break
       case 'restore': row.character.id='trash'; c.put(row); break
       case 'edit': c.put({...row,revision:8}); break
-      case 'content': row.character.name='Cambio'; c.put(row); break
+      case 'trash-edit': c.put({...row,revision:8}); break
+      case 'older': c.put({...row,revision:6}); break
+      case 'trash-content':
+      case 'content': row.character.identity.name='Cambio'; c.put(row); break
+      case 'extra-mark': s.put(true,['retiredCharacterId','other']); break
+      case 'extra-row': row.character.id='added'; c.put({...row,revision:99}); break
+      case 'mixed': c.put({...row,revision:8}); s.delete('firstInstall'); break
       case 'config': s.delete('firstInstall'); break
       default: s.put(action,key)
     }
@@ -566,6 +572,44 @@ async function correctionSetup() {
   Object.assign(window,{begin,change,productionKey})
 }
 
+// Vencer cada reloj después de encolar un avance real. La lectura de barrera
+// espera el fin de las transacciones sin depender de pausas del navegador.
+async function expireScans(store){
+  const timer=window.setTimeout, advance=IDBCursor.prototype.continue, close=IDBDatabase.prototype.close
+  const expired=[], seen=new Set()
+  let fire, closes=0, aborts=0, late=0, dbName
+  try {
+    window.setTimeout=(fn,ms,...args)=>{
+      if(ms===30000) fire=fn
+      return timer(fn,ms,...args)
+    }
+    IDBDatabase.prototype.close=function(){closes++;return close.call(this)}
+    IDBCursor.prototype.continue=function(...args){
+      const tx=this.source.transaction
+      if(seen.has(tx)) late++
+      const result=advance.apply(this,args)
+      if(this.source.name===store && !seen.has(tx)){
+        seen.add(tx)
+        dbName=tx.db.name
+        expired.push(tx.mode)
+        tx.addEventListener('abort',()=>aborts++)
+        fire()
+      }
+      return result
+    }
+    const {status,code}=await window.confirmIntent()
+    const closedAtReturn=closes
+    const db=await request(indexedDB.open(dbName))
+    try {await request(db.transaction(['characters','settings'],'readwrite').objectStore('settings').count())}
+    finally {db.close()}
+    return {status,code,expired,closes:closedAtReturn,aborts,late,calls:window.calls,deletes:window.deletes}
+  } finally {
+    window.setTimeout=timer
+    IDBCursor.prototype.continue=advance
+    IDBDatabase.prototype.close=close
+  }
+}
+
 test('F03-T08.C · dos pestañas y reinicio',async t=>{
   const dir=profile(t), url=await origin(t)
   const init=async page=>{
@@ -610,10 +654,15 @@ test('F03-T08.C · dos pestañas y reinicio',async t=>{
         assert.equal(await a('writes'),0)
         assert.deepEqual(await snap(name),before)
       })
-    for(const action of ['other-id','none','return','edit','content','config','restore','mark','unmark','unknown','collision'])
+    const changes={
+      edit:'newer', 'trash-edit':'newer', older:'older', content:'content', 'trash-content':'content',
+      config:'configuration', mixed:'configuration', mark:'reason', unmark:'reason',
+      'extra-mark':'retirements', 'extra-row':'records',
+    }
+    for(const action of ['other-id','none','return','restore','unknown','collision',...Object.keys(changes)])
       await t.test('019 020 056 '+action,async()=>{
         const name='race'+action
-        const id=action==='restore'?'trash':action==='unmark'?'retired':'gone'
+        const id=action==='restore'||action.startsWith('trash-')?'trash':action==='unmark'?'retired':'gone'
         await a("begin('"+name+"','"+id+"')")
         assert.equal((await a('prepare()')).id,id)
         await b("change('"+name+"','"+action+"')")
@@ -621,7 +670,18 @@ test('F03-T08.C · dos pestañas y reinicio',async t=>{
         const result=await a('confirmIntent()')
         assert.equal(result.status,'blocked')
         if(action==='other-id') assert.equal(result.code,'ER08-020')
-        if(action==='edit') assert.equal(result.code,'ER08-019')
+        if(action.endsWith('content')){
+          const row=before[1][1].find(r=>r.character.id===(action==='content'?'ok':'trash'))
+          assert.equal(row.character.identity.name,'Cambio')
+          assert.equal(row.revision,7)
+          assert.equal(result.inspection.counts.invalid,0)
+          assert.equal(result.inspection.counts.available,1)
+          assert.equal(result.inspection.counts.trash,1)
+        }
+        if(changes[action]){
+          assert.equal(result.code,changes[action]==='newer'?'ER08-019':undefined)
+          assert.equal(result.change,changes[action])
+        }else assert.notEqual(result.code,'ER08-019')
         assert.deepEqual(await a('[calls,deletes,writes]'),[1,0,1])
         assert.deepEqual(await snap(name),before)
       })
@@ -634,6 +694,17 @@ test('F03-T08.C · dos pestañas y reinicio',async t=>{
         assert.equal((await a("window.editor=false;window.fault='';prepare()")).id,'gone')
         assert.deepEqual(await snap(fault),before)
       })
+    for(const store of ['characters','settings']) await t.test('AUD-C-02 plazos en '+store,async()=>{
+      const name='deadline'+store
+      await a("begin('"+name+"')")
+      const before=await snap(name)
+      assert.equal((await a('prepare()')).id,'gone')
+      const trace=await a('('+expireScans+')("'+store+'")')
+      assert.deepEqual(trace,{status:'uncertain',code:'ER08-017',expired:['readwrite','readonly'],
+        closes:2,aborts:2,late:0,calls:1,deletes:0})
+      assert.deepEqual(await snap(name),before)
+      assert.equal((await a('prepare()')).id,'gone')
+    })
     await t.test('054 lectura incompleta antes y durante el envío',async()=>{
       await a("begin('broken-read')")
       const before=await snap('broken-read')
