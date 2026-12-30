@@ -76,6 +76,12 @@ function consumer(session: Session) {
   }
 }
 
+function focusStep(node: HTMLDialogElement) {
+  node.scrollTop = 0
+  const target = node.querySelector<HTMLElement>('[data-safe]') ?? node.querySelector('h2')
+  target?.focus()
+}
+
 function Identity({row}: {row: Row}) {
   return <><strong><bdi>{row.name || 'Sin nombre'}</bdi></strong>
     <small>Revisión {row.revision} · {date(row.updated)}</small>
@@ -119,12 +125,24 @@ export default function RecoveryPanel({session, list, leave}: Props) {
     }
   }
 
+  // Tras liberar la reserva de C, una respuesta perdida o una reanudación
+  // puede dejar la selección anterior en memoria. Nunca descartar ni reenviar.
+  async function reconcile() {
+    if (session.hasChanges()) return false
+    await session.recover()
+    const {status} = session.snapshot()
+    return status === 'empty' || status === 'saved'
+  }
+
   function inspect(start = 0) {
     void run(async ({signal,guard}) => {
       const view = await port.inspect(signal)
       if (view.status !== 'complete') return uncertain.current ? {kind:'unknown',observed:view} :
         {kind:'error',text:problems[view.reason]}
+      signal.throwIfAborted()
       const checked = uncertain.current
+      if (checked && !await reconcile()) return {kind:'unknown',observed:view}
+      signal.throwIfAborted()
       offset.current = start < view.available.length ? start : 0
       const rows: Row[] = []
       const draft = guard()
@@ -183,9 +201,7 @@ export default function RecoveryPanel({session, list, leave}: Props) {
   useLayoutEffect(() => {
     const node = dialog.current!
     pointerReady.current = performance.now() + 400
-    node.scrollTop = 0
-    node.querySelector<HTMLElement>('[data-safe]')?.focus()
-    if (!node.querySelector('[data-safe]')) node.querySelector('h2')?.focus()
+    focusStep(node)
   }, [step])
 
   function back() {
@@ -198,14 +214,19 @@ export default function RecoveryPanel({session, list, leave}: Props) {
   function confirm(intent: Removal) {
     if (locked.current) return
     submitted.current = true
-    void run(async ({correction}) => {
+    void run(async ({correction,signal}) => {
+      const before = session.snapshot()
       const result = await correction.confirm(intent, async () => { await list() })
+      signal.throwIfAborted()
       if (result.status === 'confirmed') {
         receipt.current = true
+        // Incluso una sesión vacía puede conservar el ID huérfano hasta adoptEmpty.
+        if (result.code && session.snapshot() === before) await reconcile()
         return {kind:'done',failed:!!result.code}
       }
       if (result.status === 'uncertain') {
         uncertain.current = true
+        if (result.observed?.status === 'complete') await reconcile()
         return {kind:'unknown',observed:result.observed}
       }
       return {kind:'error',text:messages[result.code ?? ''] ?? (result.status === 'aborted'
@@ -219,12 +240,25 @@ export default function RecoveryPanel({session, list, leave}: Props) {
   const observed = step.kind === 'unknown' && step.observed
   return <dialog ref={dialog} className="selector recovery" aria-labelledby="review-title"
     onCancel={e => {e.preventDefault();back()}}
+    onClose={e => {
+      // Un cierre nativo no cancelable no desmonta el panel de React.
+      const node = e.currentTarget
+      if (node.isConnected && !node.open) {
+        node.showModal()
+        focusStep(node)
+      }
+    }}
     onClickCapture={e => {
       if (e.detail > 1 || (e.detail && performance.now() < pointerReady.current && step.kind !== 'reading'))
         e.stopPropagation()
     }}
     onKeyDown={e => {
-      if (e.repeat && ['Enter',' ','Escape'].includes(e.key)) e.preventDefault()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (!e.repeat) back()
+        return
+      }
+      if (e.repeat && ['Enter',' '].includes(e.key)) e.preventDefault()
       if (e.key !== 'Tab') return
       const buttons = e.currentTarget.querySelectorAll('button')
       const first = buttons[0], last = buttons[buttons.length-1]
@@ -297,7 +331,11 @@ export default function RecoveryPanel({session, list, leave}: Props) {
     {step.kind === 'done' && <>
       <p role="status" className="outcome">Selección quitada</p>
       {step.failed && <><p role="alert">El cambio se guardó. Falta actualizar la lista.</p>
-        <button data-update onClick={() => void run(async () => { await list();return {kind:'done',failed:false} })}>Actualizar lista</button></>}
+        <button data-update onClick={() => void run(async () => {
+          if (session.snapshot().status !== 'empty' && !await reconcile()) return {kind:'done',failed:true}
+          await list()
+          return {kind:'done',failed:false}
+        })}>Actualizar lista</button></>}
       <button onClick={back}>{step.failed ? 'Volver' : 'Ir a Personajes'}</button>
     </>}
     {step.kind === 'error' && <>

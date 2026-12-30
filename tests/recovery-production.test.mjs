@@ -54,6 +54,9 @@ test('T08.D · 023–027 030 057–063 · rescate sin listado, teclado y descarg
     assert.ok(ax.some(n=>n.role.value==='alert'))
     assert.equal(ax.filter(n=>n.role.value==='button'&&n.name.value.includes(a.character.identity.name)).length,2)
     for(const dims of [desktop,tablet,phone])await shot(p,'04-diagnostico',dims)
+    await click(p,'summary')
+    await evidence(p,'ayuda desplegada',['status','alert'])
+    await click(p,'summary')
     for(const zoom of [100,200]){
       await p('document.documentElement.style.fontSize="'+zoom+'%"')
       for(const dims of [...sizes,...sizes.slice(0,4).map(([w,h])=>[h,w])]){
@@ -75,11 +78,14 @@ test('T08.D · 023–027 030 057–063 · rescate sin listado, teclado y descarg
     await enter(p)
     await focus(p,'[data-safe]')
     await shot(p,'05-vista',phone)
+    await evidence(p,'vista previa')
     await contrast(p)
     await click(p,'[data-save-copy]',true)
     await visible(p,'[data-rescue]')
+    await evidence(p,'preparada')
     await p('window.dispatchEvent(new Event("pagehide"));window.dispatchEvent(new Event("pageshow"))')
     await text(p,'caducado')
+    await evidence(p,'caducada',['alert'])
     assert.deepEqual(readdirSync(folder),[])
     await click(p,'.recovery button')
     await click(p,'[data-preview]+[data-preview]')
@@ -93,6 +99,7 @@ test('T08.D · 023–027 030 057–063 · rescate sin listado, teclado y descarg
       assert.equal(readdirSync(folder).length,i)
     }
     await shot(p,'06-descarga',tablet)
+    await evidence(p,'solicitada',['status'])
     for(const file of readdirSync(folder))
       assert.deepEqual(deserialize(readFileSync(join(folder,file))).document.records,[before.rows.find(r=>r.character.id==='zz-gemela')])
     assert.deepEqual(await raw(p),before)
@@ -111,6 +118,7 @@ test('T08.D · cancelación, carrera real, recibo con lista fallida y reinicio',
     await focus(p,'[data-safe]')
     await contrast(p)
     await shot(p,'07-confirmacion',phone)
+    await evidence(p,'confirmación')
     await key(p,'Tab',9,8)
     await focus(p,remove)
     await key(p,'Tab',9)
@@ -124,6 +132,7 @@ test('T08.D · cancelación, carrera real, recibo con lista fallida y reinicio',
     await click(p,remove,true)
     await text(p,'otra pestaña')
     await shot(p,'08-cambio',tablet)
+    await evidence(p,'carrera',['alert'])
     assert.deepEqual(await raw(p),changed)
     await raw(other,'s.put("ausente","activeCharacterId")')
     await click(p,'.recovery button')
@@ -137,12 +146,22 @@ test('T08.D · cancelación, carrera real, recibo con lista fallida y reinicio',
     await click(p,remove,true)
     await visible(p,'[data-update]')
     await shot(p,'09-lista-pendiente',phone)
+    await evidence(p,'fallo de lista',['status','alert'])
     final=await raw(p)
     assert.deepEqual(final,{...before,active:null,keys:before.keys.filter(k=>k!=='activeCharacterId')})
-    await p('IDBObjectStore.prototype.openCursor=cursor;true')
+    await p(`IDBObjectStore.prototype.openCursor=function(...args){
+      IDBObjectStore.prototype.openCursor=cursor
+      const done=this.transaction.oncomplete
+      this.transaction.oncomplete=()=>{window.finishList=()=>done()}
+      return cursor.apply(this,args)
+    };true`)
     await click(p,'[data-update]')
+    await wait(p,'!!window.finishList')
+    await evidence(p,'actualizando',['status'])
+    await p('finishList()')
     await text(p,'Ir a Personajes')
     await shot(p,'10-confirmada',desktop)
+    await evidence(p,'éxito',['status'])
     await escape(p)
     await visible(p,'[data-open]')
     await focus(p,review)
@@ -171,10 +190,12 @@ test('T08.D · respuesta perdida tras complete, consultar sin reenviar',async t=
     await click(p,remove,true)
     await text(p,'Comprobar estado')
     await shot(p,'11-incierta',phone)
+    await evidence(p,'incierta',['alert'])
     const done=await raw(p)
     assert.equal(done.active,null)
     await click(p,'.recovery button')
     await text(p,'Estado consultado')
+    await evidence(p,'consulta',['status','alert'])
     assert.equal(await p('writes'),1)
     assert.deepEqual(await raw(p),done)
   })
@@ -240,6 +261,7 @@ test('T08.D · fallo de carga, selección ilegible y salida durante una lectura'
     await click(p,review)
     await text(p,'Revisando este navegador')
     await shot(p,'15-revisando',phone)
+    await evidence(p,'lectura',['status'])
     await click(p,'[data-review-back]')
     await p('window.hold=false')
     await wait(p,'window.done')
@@ -257,6 +279,7 @@ test('T08.D · perfil vacío, borrador protegido, texto largo y acceso táctil',
     await click(p,review)
     await text(p,'Sin la ficha ni otra copia')
     await shot(p,'16-sin-copias',phone)
+    await evidence(p,'sin fichas',['status'])
     assert.equal((await raw(p)).rows.length,0)
     await escape(p)
     const {records:[sample]}=deserialize(readFileSync('tests/fixtures/exchange/full.json')).document
@@ -269,6 +292,7 @@ test('T08.D · perfil vacío, borrador protegido, texto largo y acceso táctil',
     assert.equal(await p('!!document.querySelector("[data-preview]")'),false)
     assert.equal(await p('sessionStorage.getItem('+JSON.stringify(productionKey)+')'),'ilegible')
     await shot(p,'17-borrador',phone)
+    await evidence(p,'borrador',['status','alert'])
     const source=await tab(url)
     await visible(source,review)
     await size(source,phone)
@@ -291,3 +315,136 @@ test('T08.D · perfil vacío, borrador protegido, texto largo y acceso táctil',
     assert.deepEqual(await raw(source),before)
   })
 })
+
+async function press(p,selector){
+  await visible(p,selector)
+  await p('document.querySelector('+JSON.stringify(selector)+').focus()')
+  await enter(p)
+}
+
+for(const scenario of ['doble Escape','cierre nativo','reanudación','respuesta perdida','salida incierta','fallo de relectura']){
+  test('AUD-D-'+(scenario==='doble Escape'||scenario==='cierre nativo'?'01':'02')+' · '+scenario,async t=>{
+    const url=await app(t)
+    await session(profile(t),async tab=>{
+      const a=await tab(url)
+      await seed(a)
+      const before=await raw(a,'s.put("ausente","activeCharacterId")')
+      const p=await tab(url)
+      await press(p,review)
+      await press(p,orphan)
+      await focus(p,'[data-safe]')
+      // Se retiene la notificación de complete, nunca la escritura.
+      await p(`window.deletes=0
+        const drop=IDBObjectStore.prototype.delete
+        IDBObjectStore.prototype.delete=function(...args){
+          window.deletes++
+          const tx=this.transaction, done=tx.oncomplete
+          tx.oncomplete=()=>{window.release=lost=>lost?tx.onabort():done()}
+          return drop.apply(this,args)
+        };true`)
+      await p(`window.changes=[]
+        const panel=document.querySelector('.recovery')
+        new MutationObserver(()=>{
+          const current=Array.from(panel.querySelectorAll('[role=status],[role=alert]'),n=>n.textContent)
+          for(const message of current)changes.push(message)
+        }).observe(panel,{childList:true,subtree:true,characterData:true});true`)
+      await press(p,remove)
+      await wait(p,'!!window.release')
+      if(scenario==='doble Escape')await evidence(p,'envío',['status'])
+      const saved=await raw(p)
+      assert.deepEqual(saved,{...before,active:null,keys:before.keys.filter(k=>k!=='activeCharacterId')})
+      if(scenario==='doble Escape'){
+        await escape(p)
+        await escape(p)
+        await size(p,phone)
+        assert.equal(await p('document.querySelector("dialog").open'),true)
+        await shot(p,'D01-envio',phone)
+      }
+      if(scenario==='cierre nativo'){
+        await p('document.querySelector("dialog").close()')
+        await visible(p,'dialog[open]')
+      }
+      if(scenario==='reanudación')await p('window.dispatchEvent(new Event("pageshow"))')
+      const retry=scenario==='fallo de relectura'
+      if(retry)await p(`window.getSetting=IDBObjectStore.prototype.get
+        IDBObjectStore.prototype.get=function(...args){
+          if(this.name==='settings')throw Error('lectura interrumpida')
+          return getSetting.apply(this,args)
+        };true`)
+      const lost=retry||scenario==='respuesta perdida'||scenario==='salida incierta'
+      await p('release('+lost+')')
+      if(lost){
+        await text(p,'Comprobar estado')
+        if(scenario==='respuesta perdida')await shot(p,'D02-incierta',phone)
+        if(retry){
+          await click(p,'.recovery button')
+          await text(p,'Comprobar estado')
+          assert.equal(await p('!!document.querySelector("[data-preview],[data-orphan]")'),false)
+          await p('IDBObjectStore.prototype.get=getSetting;true')
+        }
+        if(scenario==='respuesta perdida'||retry){
+          await click(p,'.recovery button')
+          await text(p,'Estado consultado')
+          if(!retry)await shot(p,'D02-consulta',tablet)
+          await click(p,'.recovery button')
+          await click(p,'[data-preview]')
+          await visible(p,'[data-save-copy]')
+          await escape(p)
+          await visible(p,'[data-preview]')
+        }
+      }else{
+        await text(p,'Selección quitada')
+        if(scenario==='reanudación')await click(p,'[data-update]')
+        await text(p,'Ir a Personajes')
+      }
+      const events=await p('changes')
+      for(const part of ['Comprobando y quitando',lost?'No sabemos si cambió':scenario==='reanudación'?'El cambio se guardó':'Selección quitada'])
+        assert.equal(events.filter(m=>m.startsWith(part)).length,retry&&part.startsWith('No sabemos')?2:1,events.join(' / '))
+      await focus(p,'#review-title')
+      await escape(p)
+      await visible(p,'[data-open]')
+      await focus(p,review)
+      assert.equal(await p('document.querySelector("h1").textContent'),'Sin personaje seleccionado')
+      await press(p,review)
+      await press(p,'[data-preview]')
+      await focus(p,'[data-safe]')
+      if(scenario==='reanudación')await shot(p,'D02-rescate',desktop)
+      assert.equal(await p('deletes'),1)
+      assert.deepEqual(await raw(p),saved)
+    })
+  })
+}
+
+// CA08-061–063. Chrome expone roles y regiones vivas. El habla requiere
+// comprobación aparte. Conservar el foco durante la rotación de cada estado.
+async function evidence(p,label,roles=[]){
+  const tree=(await p.command('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored)
+  const dialogs=tree.filter(n=>n.role.value==='dialog')
+  assert.equal(dialogs.length,1,label)
+  assert.ok(dialogs[0].name.value,label)
+  const live=tree.filter(n=>['status','alert'].includes(n.role.value))
+  assert.deepEqual(live.map(n=>n.role.value).sort(),[...roles].sort(),label)
+  for(const n of live)assert.equal(n.properties.find(x=>x.name==='live')?.value.value,
+    n.role.value==='status'?'polite':'assertive',label)
+  for(const n of tree.filter(n=>['button','DisclosureTriangle'].includes(n.role.value)))assert.ok(n.name.value,label)
+  const original=await p(`(()=>{
+    const root=document.querySelector('.recovery')
+    window.initialFocus=document.activeElement
+    if(!root.contains(initialFocus))throw Error('Foco fuera del diálogo')
+    return [innerWidth,innerHeight]
+  })()`)
+  await key(p,'Tab',9)
+  await p('initialFocus.focus()')
+  const ratios=await contrast(p,true)
+  if(process.env.URO_RATIOS)console.log(label,JSON.stringify(ratios))
+  for(const zoom of [100,200]){
+    await p('document.documentElement.style.fontSize="'+zoom+'%"')
+    for(const dims of [...sizes,...sizes.slice(0,4).map(([w,h])=>[h,w])]){
+      await size(p,dims)
+      await geometry(p)
+      assert.ok(await p('document.activeElement===initialFocus'),label)
+    }
+  }
+  await p('document.documentElement.style.fontSize="";initialFocus.scrollIntoView({block:"nearest"});true')
+  await size(p,original)
+}

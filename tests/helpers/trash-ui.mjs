@@ -62,11 +62,11 @@ export function add(p,a,entries){
 export async function geometry(p){
   const failures=await p(`(()=>{
     const root=document.querySelector('.selector')
-    const controls=[...root.querySelectorAll('button,[role=button],label')]
+    const controls=[...root.querySelectorAll('button,[role=button],label,summary')]
     const boxes=controls.map(n=>n.getBoundingClientRect())
     const errors=[]
     if(document.documentElement.scrollWidth>innerWidth+1)errors.push('document')
-    for(const n of [root,...root.querySelectorAll('.cards,.record-info,button,[role=button],article,h2')]){
+    for(const n of [root,...root.querySelectorAll('.cards,.record-info,button,[role=button],article,h2,summary')]){
       if(n.scrollWidth>n.clientWidth+1)errors.push(n.className||n.innerText.slice(0,40))
     }
     for(const [i,b] of boxes.entries()){
@@ -83,8 +83,8 @@ export async function geometry(p){
 }
 
 // Contraste de las superficies opacas usadas por el selector.
-export async function contrast(p){
-  const failures=await p(`(()=>{
+export async function contrast(p,checkFocus=false){
+  const {errors,minimum}=await p(`(()=>{
     const luminance=rgb=>rgb.match(/[0-9]+/g).slice(0,3).reduce((sum,v,i)=>{
       const x=v/255
       return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
@@ -95,17 +95,32 @@ export async function contrast(p){
       return bg==='rgba(0, 0, 0, 0)'?background(n.parentElement):luminance(bg)
     }
     const errors=[]
-    for(const n of document.querySelectorAll('.selector :is(button,[role=button],small,strong,h2,p,label,b,span)')){
+    const minimum={text:21,control:null,focus:null}
+    const origin=document.activeElement
+    for(const n of document.querySelectorAll('.selector :is(button,[role=button],small,strong,h2,p,label,b,span),.recovery :is(summary,bdi)')){
       const style=getComputedStyle(n)
-      if(ratio(luminance(style.color),background(n))<4.5)errors.push(n.tagName+' texto')
-      if(n.matches('button,[role=button]')){
-        if(Math.max(ratio(luminance(style.borderTopColor),background(n.parentElement)),
-          ratio(background(n),background(n.parentElement)))<3)errors.push(n.tagName+' borde')
-        if(n.matches(':focus-visible') && ratio(luminance(style.outlineColor),background(n.parentElement))<3)
-          errors.push('foco')
+      const text=ratio(luminance(style.color),background(n))
+      minimum.text=Math.min(minimum.text,text)
+      if(text<4.5)errors.push(n.tagName+' texto')
+      if(n.matches('button,[role=button],summary')){
+        const edge=n.matches('summary')?text:Math.max(ratio(luminance(style.borderTopColor),background(n.parentElement)),
+          ratio(background(n),background(n.parentElement)))
+        minimum.control=Math.min(minimum.control??21,edge)
+        if(edge<3)errors.push(n.tagName+' borde')
+      }
+      if(${checkFocus} && n.matches('button,summary,h2')){
+        n.focus({preventScroll:true})
+        if(!n.matches(':focus-visible')||style.outlineStyle==='none')errors.push('foco ausente '+n.tagName)
+      }
+      if(n.matches(':focus-visible') && (n.matches('button,[role=button]') || ${checkFocus})){
+        const ring=ratio(luminance(style.outlineColor),background(n.parentElement))
+        minimum.focus=Math.min(minimum.focus??21,ring)
+        if(ring<3)errors.push('foco')
       }
     }
-    return errors
+    if(${checkFocus})origin.focus({preventScroll:true})
+    return {errors,minimum}
   })()`)
-  assert.deepEqual(failures,[])
+  assert.deepEqual(errors,[])
+  return minimum
 }
