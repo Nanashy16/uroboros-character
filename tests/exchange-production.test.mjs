@@ -200,6 +200,11 @@ test('D · geometría, archivos hostiles, retirada, papelera y conflicto de coin
         await contrast(p)
       }
     }
+    // Reproducir métricas anchas del fondo inerte incluso con las fuentes de macOS.
+    await size(p,[320,568])
+    await p('document.querySelector(".app-title").style.letterSpacing="2rem"')
+    await geometry(p)
+    await p('document.querySelector(".app-title").style.letterSpacing=""')
     await shot(p,'16-texto-200',tablet)
     await p('document.documentElement.style.fontSize="100%"')
     const before=await add(p,a,[['externo',name]])

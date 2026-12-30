@@ -132,3 +132,7 @@ html:has(.selector:modal) #root {min-width:0}
   .exchange .file-list {max-height:none;overflow:visible}
 }
 .exchange:has([data-choice]) .file-list {max-height:48dvh;overflow:auto}
+
+/* Archivos permanece montado al cambiar la selección. Su fondo inerte
+   es hermano del diálogo, a diferencia del selector de Personajes. */
+.exchange:modal + .app {overflow-x:clip}
