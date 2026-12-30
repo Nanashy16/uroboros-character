@@ -132,13 +132,15 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
     }
   }, [downloads, importer, protectedStep])
 
+  const canLeaveSaved = step.kind === 'saved' && (step.list === 'done' || step.list === 'failed')
+
   function back() {
     if (step.kind === 'sending') {
       // cancel devuelve false en cuanto C entrega la escritura al puerto.
       if (importer.cancel()) announce('Operación cancelada antes del envío.')
       return
     }
-    if (locked.current || (step.kind === 'saved' && step.list !== 'done') || step.kind === 'unknown') return
+    if (locked.current || (step.kind === 'saved' && !canLeaveSaved) || step.kind === 'unknown') return
     ++ticket.current
     importer.cancel()
     downloads.clear()
@@ -354,10 +356,10 @@ export default function ExchangePanel({exchange, active: origin, sheet, choose, 
       {step.list === 'failed' ? <>
         <p role="alert">Copia creada. Lista sin actualizar.</p>
         <button data-refresh onClick={() => void refresh(step.id)}>Actualizar lista</button>
-      </> : step.list === 'done' ? <>
+      </> : step.list === 'done' ?
         <button data-open-copy onClick={() => void openCopy(step.id)}>Abrir copia</button>
-        <button data-return onClick={back}>Volver a Personajes</button>
-      </> : <p role="status">{step.list === 'loading' ? 'Actualizando lista…' : 'Abriendo copia…'}</p>}
+        : <p role="status">{step.list === 'loading' ? 'Actualizando lista…' : 'Abriendo copia…'}</p>}
+      {canLeaveSaved && <button data-return onClick={back}>Volver a Personajes</button>}
     </>}
   </dialog>
 }

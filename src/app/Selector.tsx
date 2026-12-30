@@ -62,7 +62,7 @@ export default function Selector({active, close, choose, refresh, create, flow, 
         Array.from(document.querySelectorAll<HTMLButtonElement>('[data-open]'))
           .find(button => button.dataset.id === imported)?.focus()
       }
-      if(error) dialog.current?.querySelector<HTMLElement>('#selector-title')?.focus()
+      if(error && (dialog.current || (returnToFiles && imported))) document.getElementById('selector-title')?.focus()
       return
     }
     const id=notice.focus ?? notice.restore
@@ -137,7 +137,9 @@ export default function Selector({active, close, choose, refresh, create, flow, 
       {notice.text}
       {notice.moved && <button data-see onClick={()=>view(true)}>Ver papelera</button>}
     </div>}
-    {error && <p role="alert">{notice?.confirmed?'El cambio se ha guardado, pero no se ha podido actualizar la lista. ':''}{error}</p>}
+    {error && <p role="alert">
+      {returnToFiles && imported && !trash && !notice && 'Copia creada. Lista sin actualizar. '}
+      {notice?.confirmed?'El cambio se ha guardado, pero no se ha podido actualizar la lista. ':''}{error}</p>}
     <div role="status">{busy ? 'Cambiando de personaje…' :
       !rows && !error ? 'Consultando fichas…' :
       rows?.length === 0 ? trash ? 'La papelera está vacía.' : 'No hay personajes disponibles.' : ''}</div>

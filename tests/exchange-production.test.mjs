@@ -248,12 +248,15 @@ test('D · StrictMode, selector vacío, alta sin selección y refresco posterior
     await click(q,copy)
     await visible(q,'[data-refresh]')
     await shot(q,'19-alta-sin-lista',phone)
-    await escape(q)
-    await visible(q,'[data-refresh]')
+    // INC-T07D-01 permite salir. Este recorrido conserva el reintento sin salir.
+    await visible(q,'[data-return]')
+    await text(q,'Copia creada. Lista sin actualizar.')
+    const saved=await raw(q)
     await q('IDBObjectStore.prototype.openCursor=cursor;true')
     await click(q,'[data-refresh]')
-    await visible(q,'[data-return]')
+    await visible(q,'[data-open-copy]')
     const data=await raw(q)
+    assert.deepEqual(data,saved)
     assert.equal(data.rows.length,1)
     assert.equal(data.active,null)
     await click(q,'[data-return]')
@@ -283,12 +286,14 @@ test('D · respuesta perdida tras alta, consulta sin reenvío',async t=>{
     await wait(p,'!!window.releaseInsert')
     await escape(p)
     await text(p,'Si cierras la página')
+    assert.equal(await p('!!document.querySelector("[data-return]")'),false)
     await p('window.dispatchEvent(new Event("pagehide"));window.dispatchEvent(new Event("pageshow"));releaseInsert()')
     await visible(p,'[data-check]')
     await shot(p,'20-incierta-simulada',phone)
     const before=await raw(p)
     assert.equal(before.rows.length,2)
     await escape(p)
+    assert.equal(await p('!!document.querySelector("[data-return]")'),false)
     await click(p,'[data-check]')
     await visible(p,'dialog[open]')
     await text(p,'idéntica')
@@ -443,5 +448,110 @@ test('D · doble toque, confirmación única y vuelta al borrador',async t=>{
     const end=await raw(p)
     assert.equal(end.rows.length,2)
     assert.equal(end.active,a.character.id)
+  })
+})
+
+for(const exit of ['Escape','botón','Escape sin selección']){
+  test('INC-T07D-01 · fallo persistente y salida por '+exit,async t=>{
+    const url=await app(t)
+    await session(profile(t),async tab=>{
+      const p=await tab(url)
+      const original=exit==='Escape sin selección' ? null : await seed(p)
+      if(original)await enter(p)
+      else {
+        await click(p,'[data-empty]')
+        await click(p,files)
+      }
+      await load(p,join(process.cwd(),'tests/fixtures/exchange/full.json'))
+      await visible(p,copy)
+      await p(`window.failures=0;window.writes=0
+        const transaction=IDBDatabase.prototype.transaction
+        IDBDatabase.prototype.transaction=function(...args){
+          if(args[1]==='readwrite') writes++
+          return transaction.apply(this,args)
+        }
+        window.cursor=IDBObjectStore.prototype.openCursor
+        IDBObjectStore.prototype.openCursor=function(...args){
+          if(this.name==='characters'&&this.transaction.mode==='readonly'){
+            failures++
+            throw Error('list unavailable')
+          }
+          return cursor.apply(this,args)
+        };true`)
+      await click(p,copy)
+      const failure='Copia creada. Lista sin actualizar.'
+      await text(p,failure)
+      const saved=await raw(p)
+      assert.equal(saved.rows.length,original?2:1)
+      assert.equal(saved.active,original?.character.id??null)
+      if(original)assert.deepEqual(saved.rows.find(r=>r.character.id===saved.active),original)
+      assert.equal(await p('writes'),1)
+      for(let i=2;i<=3;i++){
+        await click(p,'[data-refresh]')
+        await wait(p,'failures==='+i)
+        await text(p,failure)
+        assert.equal(await p('!!document.querySelector("[data-copy],[data-open-copy]")'),false)
+      }
+      if(exit.startsWith('Escape'))await escape(p)
+      else {
+        assert.equal(await p('document.querySelector("[data-return]")?.textContent'),'Volver a Personajes')
+        await click(p,'[data-return]')
+      }
+      assert.equal(await p('!!document.querySelector(".exchange")'),false,'Archivos sigue bloqueado')
+      await visible(p,'.selector [role=alert]')
+      await focus(p,'#selector-title')
+      await text(p,failure)
+      assert.ok(await p('failures>=4'))
+      if(exit==='Escape')await shot(p,'25-error-persistente',phone)
+      await key(p,'Tab',9)
+      await focus(p,'header button')
+      await p('IDBObjectStore.prototype.openCursor=cursor;true')
+      await click(p,'.selector > button')
+      await focus(p,'[data-open][data-restored=true]')
+      assert.equal(await p('document.querySelectorAll("[data-open]").length'),saved.rows.length)
+      assert.deepEqual(await raw(p),saved)
+      assert.equal(await p('writes'),1)
+      if(original){
+        await escape(p)
+        await focus(p,trigger)
+      }
+    })
+  })
+}
+
+test('OBS-T07D-01 · bienvenida obsoleta no cambia fichas ni configuración',async t=>{
+  const url=await app(t)
+  await session(profile(t),async tab=>{
+    const tabs=[]
+    for(let i=0;i<4;i++){
+      const p=await tab(url)
+      await visible(p,'[data-empty]')
+      await visible(p,'[data-demo]')
+      tabs.push(p)
+    }
+    const a=await seed(tabs[0])
+    // Cada pestaña conserva una bienvenida anterior a la mutación externa.
+    const cases=[
+      's.delete("activeCharacterId");s.put("pending","firstInstall")',
+      'c.clear();s.put("incompatible","firstInstall")',
+      's.put("pending","firstInstall");s.put(true,["retiredCharacterId","reservado"])',
+    ]
+    for(const [index,mutation] of cases.entries()){
+      const p=tabs[index+1]
+      const before=await raw(p,mutation)
+      if(!index)assert.deepEqual(before.rows,[a])
+      await p(`window.changes=0
+        for(const method of ['put','add','delete','clear']){
+          const original=IDBObjectStore.prototype[method]
+          IDBObjectStore.prototype[method]=function(...args){
+            changes++
+            return original.apply(this,args)
+          }
+        };true`)
+      await click(p,'[data-empty]')
+      await text(p,'La instalación cambió')
+      assert.equal(await p('changes'),0)
+      assert.deepEqual(await raw(p),before)
+    }
   })
 })
