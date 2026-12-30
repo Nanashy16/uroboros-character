@@ -2,21 +2,34 @@ import type { RepositoryError } from '../../application/persistence/repository-e
 
 const storage = (cause: unknown): RepositoryError => ({ code: 'STORAGE_ERROR', cause })
 
+export class OpeningError extends Error {
+  declare reason: 'missing' | 'legacy' | 'blocked' | 'timeout'
+  constructor(reason: OpeningError['reason'], message: string) {
+    super(message)
+    this.reason = reason
+  }
+}
+
 function open(name: string, installing: boolean | 'existing'): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 2)
     let abandoned = false
-    const timeout = setTimeout(() => abandon(new Error('Tiempo de apertura agotado')), 10000)
+    let refused: OpeningError | undefined
+    const timeout = setTimeout(() => abandon(new OpeningError('timeout', 'Tiempo de apertura agotado')), 10000)
     function abandon(cause: unknown) {
       abandoned = true
       clearTimeout(timeout)
       reject(cause)
     }
-    request.onblocked = () => abandon(new Error('Actualización bloqueada por otra conexión'))
+    request.onblocked = () => abandon(new OpeningError('blocked', 'Actualización bloqueada por otra conexión'))
     request.onupgradeneeded = event => {
       const tx = request.transaction!
       // Una comprobación de papelera no debe inicializar ni actualizar la base.
-      if (abandoned || installing === 'existing') return tx.abort()
+      if (abandoned) return tx.abort()
+      if (installing === 'existing') {
+        refused = new OpeningError(event.oldVersion === 0 ? 'missing' : 'legacy', 'Se requiere apertura normal')
+        return tx.abort()
+      }
       const db = request.result
       if (event.oldVersion === 0) {
         db.createObjectStore('characters', { keyPath: 'character.id' })
@@ -35,7 +48,7 @@ function open(name: string, installing: boolean | 'existing'): Promise<IDBDataba
         abandon(cause)
       }
     }
-    request.onerror = () => abandon(request.error)
+    request.onerror = () => abandon(refused ?? request.error)
     request.onsuccess = () => {
       clearTimeout(timeout)
       const db = request.result
