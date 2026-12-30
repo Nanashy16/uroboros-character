@@ -1,3 +1,4 @@
+import { selectionManager, type SelectionPort } from './recovery/selection.ts'
 import { createRescue, stop, type RescuePort } from './recovery/rescue.ts'
 import { createImporter } from './exchange/coordinator.ts'
 import { equivalent, ImportError, type ImportPort } from './exchange/port.ts'
@@ -403,6 +404,28 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     }, view)
   }
 
+  function correction(port: SelectionPort, guard: CreationGuard) {
+    const view = exportView.signal
+    const initial = state
+    const epoch = generation
+    return selectionManager(port, epoch, view, () => {
+      if (locked) throw new ExportError('BUSY')
+      locked = true
+      return {
+        release,
+        adoptEmpty: () => adopt(null),
+        check(id?: string) {
+          const unloaded = state.status === 'error' && retryMode === 'start'
+          if (closing || closed || view.aborted || generation !== epoch || initial !== state ||
+              operation || sending || changed() || guard() !== 'idle' ||
+              !(unloaded || state.status === 'empty' || state.status === 'saved') ||
+              (id !== undefined && (confirmed || (!unloaded && !orphan) || (orphan && orphan !== id))))
+            throw new ExportError('BUSY')
+        },
+      }
+    })
+  }
+
   function exporter(port: ExportPort, creation: CreationGuard, clock = () => new Date()) {
     const epoch = generation
     const view = exportView.signal
@@ -588,7 +611,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover, creator, trash, exporter, importer, rescue,
+    dispose, select, recover, creator, trash, exporter, importer, rescue, correction,
     captureCreation(id:string, port:CreationPort) {
       const origin=creationOrigin()
       if(!origin || locked || closing || closed) return

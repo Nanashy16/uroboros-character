@@ -1,3 +1,4 @@
+import type { Outcome, Proof, Refusal, SelectionPort } from '../../application/recovery/selection'
 import { stop, type Capture, type RescuePort } from '../../application/recovery/rescue.ts'
 import { productionKey } from '../../application/creation/coordinator.ts'
 import { openScopedDraft } from '../../application/creation/temporary.ts'
@@ -33,12 +34,38 @@ export function rescueGuard(busy: () => boolean) {
   }
 }
 
-export function localRecovery(name = 'uroboros-character'): RecoveryPort & RescuePort {
-  function inspect(target?: string, signal?: AbortSignal, found?: Partial<Capture>) {
-    return run<Inspection>(name, ['characters', 'settings'], 'readonly', s => {
+interface Probe {
+  entries: string[]
+  write?: { expected: Proof, check(): void }
+  proof?: Proof
+  refused?: Refusal
+  attempted?: boolean
+  deleted?: boolean
+  aborted?: boolean
+}
+
+function refusal(view: Inspection, id?: string): Refusal {
+  const blocked: Refusal = { status: 'blocked', inspection: view }
+  if (view.status === 'complete') {
+    if (view.selection === 'none') blocked.code = 'ER08-004'
+    if (view.selection === 'invalid' && id === undefined) blocked.code = 'ER08-038'
+  }
+  return blocked
+}
+
+export function localRecovery(name = 'uroboros-character'): RecoveryPort & RescuePort & SelectionPort {
+  function inspect({ target, signal, found, probe }: {
+    target?: string, signal?: AbortSignal, found?: Partial<Capture>, probe?: Probe
+  } = {}) {
+    return run<Inspection>(name, ['characters', 'settings'], probe?.write ? 'readwrite' : 'readonly', s => {
       signal?.throwIfAborted()
       const characters = s.store('characters')
       const settings = s.store('settings')
+      if (probe?.write) {
+        // Registrar el aborto antes de que onabort de run rechace la promesa.
+        settings.transaction.db.addEventListener('abort', () => { probe.aborted = true }, true)
+        probe.write.check()
+      }
       if (!compatibleSchema(characters, settings))
         return s.finish({ status: 'incompatible', reason: 'structure' })
 
@@ -62,6 +89,15 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort & Rescu
           if (typeof id === 'string') remaining -= id.length
           if (++total > 50_000 || remaining < 0) throw new BudgetExceeded()
           visit(key, value)
+          if (probe && store === characters && validId(key)) {
+            const state = rows.get(key)?.state
+            if (state === 'available' || state === 'trash') {
+              const entry = JSON.stringify(value, (_, v) => Object.is(v, -0) ? { negativeZero: true } : v)
+              remaining -= entry.length
+              if (remaining < 0) throw new BudgetExceeded()
+              probe.entries.push(entry)
+            }
+          }
           cursor.continue()
         })
       }
@@ -108,15 +144,65 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort & Rescu
           result.counts[row.state]++
           if (row.state === 'available') result.available.push({ id, revision: row.revision! })
         }
-        s.finish(result)
+        if (!probe) return s.finish(result)
+        const { selection, counts } = result
+        const write = probe.write
+        const reject = (block: Refusal) => {
+          probe.refused = block
+          if (write) throw new Error('Diagnóstico cambiado')
+          s.finish(result)
+        }
+        if (!active || result.configurationErrors || counts.invalid || counts.future || counts.conflict)
+          return reject(refusal(result, active))
+        if (write && active !== write.expected.id)
+          return reject({ status: 'blocked', code: 'ER08-020', inspection: result })
+        if (selection !== 'trash' && selection !== 'missing' && selection !== 'retired')
+          return reject(refusal(result, active))
+
+        probe.entries.push('install:' + result.firstInstall)
+        for (const [id, row] of rows) if (row.state === 'retired') probe.entries.push(id)
+        probe.proof = { id: active, reason: selection, entries: probe.entries }
+        if (!write) return s.finish(result)
+        const expected = write.expected
+        if (expected.reason !== selection || expected.entries.length !== probe.entries.length ||
+            probe.entries.some((entry, i) => entry !== expected.entries[i]))
+          return reject({ status: 'blocked', code: 'ER08-019', inspection: result })
+
+        write.check()
+        probe.attempted = true
+        s.read(settings.delete('activeCharacterId'), () => {
+          probe.deleted = true
+          write.check()
+          s.finish(result)
+        })
       }))
-    }, 'existing').catch(failure)
+    }, 'existing')
+  }
+  async function clearOrphan(expected: Proof, check: () => void): Promise<Outcome> {
+    const probe: Probe = { entries: [], write: { expected, check } }
+    try {
+      const view = await inspect({ probe })
+      return probe.deleted ? { status: 'confirmed' } : refusal(view)
+    } catch (error) {
+      if (probe.refused) return probe.refused
+      if (!probe.attempted) return refusal(failure(error))
+      if (!probe.aborted) return { status: 'uncertain', code: 'ER08-017' }
+      const cause = (error as { cause?: DOMException })?.cause
+      return { status: 'aborted', code: cause?.name === 'QuotaExceededError' ? 'ER08-013'
+        : probe.deleted ? 'ER08-014' : 'ER08-012' }
+    }
   }
   return {
-    inspect: () => inspect(),
+    inspect: () => inspect().catch(failure),
+    clearOrphan,
+    async diagnose(signal) {
+      const probe: Probe = { entries: [] }
+      const view = await inspect({ signal, probe }).catch(failure)
+      return probe.proof && view.status === 'complete' ? probe.proof : probe.refused ?? refusal(view)
+    },
     async captureAvailable(id, signal) {
       const found: Partial<Capture> = {}
-      const view = await inspect(id, signal, found)
+      const view = await inspect({ target: id, signal, found }).catch(failure)
       signal.throwIfAborted()
       if (view.status === 'incomplete' && view.reason === 'budget') stop('036')
       if (view.status !== 'complete') stop('008')

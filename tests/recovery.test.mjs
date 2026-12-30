@@ -492,3 +492,224 @@ for (const [stage, alter] of [
   const file=await manager.prepare(await manager.preview(ref))
   assert.deepEqual(deserialize(file.bytes()).document.records,[record])
 })
+
+async function correctionSetup() {
+  const {createSession}=await import('/src/application/session.ts')
+  const {localRecovery,rescueGuard}=await import('/src/infrastructure/local/recovery.ts')
+  const {productionKey}=await import('/src/application/creation/coordinator.ts')
+  const key='activeCharacterId'
+  async function change(name,action) {
+    const db=await request(indexedDB.open(name))
+    const tx=db.transaction(['characters','settings'],'readwrite')
+    const c=tx.objectStore('characters'), s=tx.objectStore('settings')
+    const row=await request(c.get('ok'))
+    switch(action) {
+      case 'none': s.delete(key); break
+      case 'target-corrupt': row.character.id='gone'; c.put({...row,revision:0}); break
+      case 'target-future': row.character.id='gone'; c.put({...row,schemaVersion:2}); break
+      case 'future': c.put({...row,schemaVersion:2}); break
+      case 'invalid': c.put({...row,revision:0}); break
+      case 'unknown': s.put(1,'other'); break
+      case 'pending': s.put('pending','firstInstall'); break
+      case 'collision': s.put(true,['retiredCharacterId','trash']); break
+      case 'mark': s.put(true,['retiredCharacterId','gone']); break
+      case 'unmark': s.delete(['retiredCharacterId','retired']); break
+      case 'return': row.character.id='gone'; c.put(row); break
+      case 'restore': row.character.id='trash'; c.put(row); break
+      case 'edit': c.put({...row,revision:8}); break
+      case 'content': row.character.name='Cambio'; c.put(row); break
+      case 'config': s.delete('firstInstall'); break
+      default: s.put(action,key)
+    }
+    await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject})
+    db.close()
+  }
+  async function begin(name,id='gone',fault='') {
+    const db=await seed(name,2)
+    const s=db.transaction('settings','readwrite').objectStore('settings')
+    s.put('done','firstInstall')
+    s.put(true,['retiredCharacterId','retired'])
+    await request(s.put(id,key))
+    db.close()
+    const port=localRecovery(name)
+    const model=createSession(()=>normal(name),()=>{throw Error('save')})
+    await model.start()
+    const clear=port.clearOrphan
+    port.clearOrphan=async(...args)=>{
+      window.calls++
+      const result=await clear(...args)
+      if(fault==='lost') throw Error('lost')
+      return result
+    }
+    const manager=model.correction(port,rescueGuard(()=>window.editor))
+    Object.assign(window,{manager,model,calls:0,deletes:0,writes:0,editor:false})
+    window.prepare=async()=>window.intent=await manager.prepare()
+    window.confirmIntent=()=>manager.confirm(window.intent,async()=>{
+      if(fault==='refresh') throw Error('list')
+    })
+  }
+  const remove=IDBObjectStore.prototype.delete
+  IDBObjectStore.prototype.delete=function(k){
+    if(k===key) window.deletes++
+    if(window.fault==='editor') window.editor=true
+    if(window.fault==='quota') throw new DOMException('quota','QuotaExceededError')
+    if(window.fault==='abort') {this.transaction.abort();throw Error('abort')}
+    const r=remove.call(this,k)
+    if(window.fault==='late') r.addEventListener('success',()=>this.transaction.abort())
+    return r
+  }
+  const transact=IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction=function(stores,mode){
+    if(mode==='readwrite') window.writes++
+    return transact.call(this,stores,mode)
+  }
+  Object.assign(window,{begin,change,productionKey})
+}
+
+test('F03-T08.C · dos pestañas y reinicio',async t=>{
+  const dir=profile(t), url=await origin(t)
+  const init=async page=>{
+    await page('('+setup+')('+JSON.stringify(wololo)+')')
+    await page('('+correctionSetup+')()')
+    return page
+  }
+  const persisted=new Map()
+  await session(dir,async tab=>{
+    const a=await init(await tab(url)), b=await init(await tab(url))
+    const snap=name=>a("snapshot('"+name+"')")
+    for(const [id,reason,fault,code] of [
+      ['gone','missing',''],['trash','trash','refresh','ER08-032'],['retired','retired','lost','ER08-017'],
+    ]) await t.test('002 003 005 017 032 040 053 '+reason,async()=>{
+      await a("begin('"+id+"','"+id+"','"+fault+"')")
+      const before=await snap(id)
+      assert.deepEqual(await a('prepare()'),{id,reason,generation:0})
+      assert.equal((await a('manager.confirm({...intent})')).status,'blocked')
+      const [result,again]=await a('Promise.all([confirmIntent(),confirmIntent()])')
+      assert.equal(again.code,'ER08-040')
+      assert.equal(result.status,fault==='lost'?'uncertain':'confirmed')
+      assert.equal(result.code,code)
+      if(fault==='lost') assert.equal(result.observed.selection,'none')
+      assert.equal((await a('confirmIntent()')).status,'blocked')
+      assert.deepEqual(await a('[calls,deletes,writes]'),[1,1,1])
+      const [keys,values]=before[2], index=keys.indexOf('activeCharacterId')
+      assert.ok(index>=0)
+      keys.splice(index,1); values.splice(index,1)
+      assert.deepEqual(await snap(id),before)
+      persisted.set(id,before)
+    })
+    for(const action of ['ok','none','   ',42,'target-corrupt','target-future','future','invalid','collision','unknown','pending'])
+      await t.test('004 038 054 '+action,async()=>{
+        const name='bad'+action
+        await a("begin('"+name+"')")
+        await b("change('"+name+"',"+JSON.stringify(action)+")")
+        const before=await snap(name)
+        const result=await a('prepare()')
+        assert.equal(result.status,'blocked')
+        if(action===42||action==='   ') assert.equal(result.code,'ER08-038')
+        if(action==='none') assert.equal(result.code,'ER08-004')
+        assert.equal(await a('writes'),0)
+        assert.deepEqual(await snap(name),before)
+      })
+    for(const action of ['other-id','none','return','edit','content','config','restore','mark','unmark','unknown','collision'])
+      await t.test('019 020 056 '+action,async()=>{
+        const name='race'+action
+        const id=action==='restore'?'trash':action==='unmark'?'retired':'gone'
+        await a("begin('"+name+"','"+id+"')")
+        assert.equal((await a('prepare()')).id,id)
+        await b("change('"+name+"','"+action+"')")
+        const before=await snap(name)
+        const result=await a('confirmIntent()')
+        assert.equal(result.status,'blocked')
+        if(action==='other-id') assert.equal(result.code,'ER08-020')
+        if(action==='edit') assert.equal(result.code,'ER08-019')
+        assert.deepEqual(await a('[calls,deletes,writes]'),[1,0,1])
+        assert.deepEqual(await snap(name),before)
+      })
+    for(const [fault,code] of [['abort','012'],['quota','013'],['late','014'],['editor','014']])
+      await t.test(code+' '+fault,async()=>{
+        await a("begin('"+fault+"')")
+        const before=await snap(fault)
+        await a("window.fault='"+fault+"';prepare()")
+        assert.deepEqual(await a('confirmIntent()'),{status:'aborted',code:'ER08-'+code})
+        assert.equal((await a("window.editor=false;window.fault='';prepare()")).id,'gone')
+        assert.deepEqual(await snap(fault),before)
+      })
+    await t.test('054 lectura incompleta antes y durante el envío',async()=>{
+      await a("begin('broken-read')")
+      const before=await snap('broken-read')
+      const fail="window.cursor=IDBCursor.prototype.continue;IDBCursor.prototype.continue=()=>{throw Error('read')}"
+      const reset='IDBCursor.prototype.continue=window.cursor'
+      await a(fail)
+      assert.equal((await a('prepare()')).inspection.status,'incomplete')
+      await a(reset)
+      assert.equal((await a('prepare()')).id,'gone')
+      await a(fail)
+      assert.equal((await a('confirmIntent()')).inspection.status,'incomplete')
+      await a(reset)
+      assert.equal(await a('deletes'),0)
+      assert.deepEqual(await snap('broken-read'),before)
+    })
+    await t.test('040 055 cancelar, editor y borrador',async()=>{
+      await a("begin('cancel')")
+      const before=await snap('cancel')
+      for(const effect of ['manager.cancel()','window.editor=true',"sessionStorage.setItem(productionKey,'?')",'model.dispose()']){
+        assert.equal((await a('prepare()')).id,'gone')
+        await a(effect)
+        assert.equal((await a('confirmIntent()')).status,'blocked')
+        await a('window.editor=false;sessionStorage.clear()')
+      }
+      assert.equal(await a('writes'),0)
+      assert.deepEqual(await snap('cancel'),before)
+    })
+  })
+  await session(dir,async tab=>{
+    const a=await init(await tab(url))
+    for(const [name,expected] of persisted){
+      assert.deepEqual(await a("snapshot('"+name+"')"),expected)
+      assert.equal(await a("normal('"+name+"')"),null)
+    }
+  })
+})
+
+test('F03-T08.C · 017 040 055 · sin respuesta, envío tardío y liberación',async t=>{
+  const {createSession}=await import('../src/application/session.ts')
+  const s=createSession(async()=>{throw {code:'INVALID_STATE',id:'x'}})
+  await s.start()
+  t.mock.timers.enable({apis:['setTimeout']})
+  let check, reads=0, calls=0
+  const port={
+    diagnose:async()=>({id:'x',reason:'missing',entries:[]}),
+    clearOrphan:(_,guard)=>{calls++;check=guard;return new Promise(()=>{})},
+    inspect:async()=>{reads++;return {status:'incomplete',reason:'read'}},
+  }
+  const m=s.correction(port,()=> 'idle')
+  const intent=await m.prepare()
+  const pending=m.confirm(intent)
+  m.cancel()
+  assert.equal((await s.correction(port,()=> 'idle').prepare()).status,'blocked')
+  t.mock.timers.tick(30000)
+  assert.deepEqual(await pending,{status:'uncertain',code:'ER08-017',observed:{status:'incomplete',reason:'read'}})
+  assert.throws(check)
+  assert.equal((await m.confirm(intent)).status,'blocked')
+  assert.equal((await m.prepare()).id,'x')
+  assert.deepEqual([calls,reads],[1,1])
+  await s.dispose()
+})
+
+test('F03-T08.C · 040 · cambios locales y guardado pendiente',async()=>{
+  const {createSession}=await import('../src/application/session.ts')
+  const saved=Promise.withResolvers()
+  const s=createSession(async()=>({character:wololo,revision:7}),()=>saved.promise)
+  await s.start()
+  let reads=0
+  const m=s.correction({diagnose:()=>{reads++}},()=> 'idle')
+  s.dispatch({type:'SET_HEALTH',value:1})
+  assert.equal(s.hasChanges(),true)
+  assert.equal((await m.prepare()).status,'blocked')
+  const flush=s.flush()
+  assert.equal((await m.prepare()).status,'blocked')
+  saved.resolve({character:s.snapshot().character,revision:8})
+  await flush
+  assert.equal(reads,0)
+  await s.dispose()
+})
