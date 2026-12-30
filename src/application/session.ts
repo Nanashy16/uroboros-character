@@ -1,3 +1,4 @@
+import { createRescue, stop, type RescuePort } from './recovery/rescue.ts'
 import { createImporter } from './exchange/coordinator.ts'
 import { equivalent, ImportError, type ImportPort } from './exchange/port.ts'
 import type { ExportIntent, ExportPort } from './exchange/port'
@@ -360,6 +361,48 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
   }
 
   // Un consumidor por vista. La vista se renueva tras cambiar de sesión o reanudar.
+  function rescue(port: RescuePort, guard: CreationGuard) {
+    const epoch = generation
+    const view = exportView.signal
+    const origin = confirmed
+    const initial = state
+    return createRescue(async (id, signal) => {
+      function check() {
+        if (view.aborted || closing || closed) stop('039')
+        signal.throwIfAborted()
+        if (sending || changed() || state.status === 'pending' || state.status === 'saving') stop('018')
+        if (generation !== epoch || origin !== confirmed || initial !== state) stop('035')
+        const unloaded = state.status === 'error' && !confirmed && retryMode === 'start'
+        if (operation || !(unloaded || state.status === 'saved' || state.status === 'empty')) stop('018')
+        let status
+        try { status = guard() } catch { stop('021') }
+        if (status === 'unknown') stop('021')
+        if (status === 'uncertain') stop('022')
+        if (status !== 'idle') stop('018')
+      }
+      if (locked) throw new ExportError('BUSY')
+      locked = true
+      let cancel: () => void = () => {}
+      try {
+        check()
+        const aborted = new Promise<never>((_, reject) => {
+          cancel = () => reject(new ExportError('CANCELLED'))
+          signal.addEventListener('abort', cancel, { once: true })
+        })
+        const cut = await Promise.race([port.captureAvailable(id, signal), aborted])
+        check()
+        if (origin && (origin.character.id !== cut.selected || cut.selection !== 'available' ||
+            (origin.character.id === id && !equivalent(origin, cut.record)))) stop('035')
+        if (state.status === 'empty' && cut.selection !== 'none') stop('035')
+        if (orphan && orphan !== cut.selected) stop('035')
+        return cut
+      } finally {
+        signal.removeEventListener('abort', cancel)
+        release()
+      }
+    }, view)
+  }
+
   function exporter(port: ExportPort, creation: CreationGuard, clock = () => new Date()) {
     const epoch = generation
     const view = exportView.signal
@@ -545,7 +588,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     reload: (discard: boolean) => {
       if (!locked && state.status === 'conflict' && (!changed() || discard)) return read('reload')
     },
-    dispose, select, recover, creator, trash, exporter, importer,
+    dispose, select, recover, creator, trash, exporter, importer, rescue,
     captureCreation(id:string, port:CreationPort) {
       const origin=creationOrigin()
       if(!origin || locked || closing || closed) return
