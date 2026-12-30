@@ -10,6 +10,13 @@ export class OpeningError extends Error {
   }
 }
 
+export function compatibleSchema(characters: IDBObjectStore, settings: IDBObjectStore): boolean {
+  return characters.transaction.db.objectStoreNames.length === 2 &&
+    characters.keyPath === 'character.id' && settings.keyPath === null &&
+    !characters.autoIncrement && !settings.autoIncrement &&
+    characters.indexNames.length === 0 && settings.indexNames.length === 0
+}
+
 function open(name: string, installing: boolean | 'existing'): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 2)
@@ -40,8 +47,7 @@ function open(name: string, installing: boolean | 'existing'): Promise<IDBDataba
       try {
         const characters = tx.objectStore('characters')
         const settings = tx.objectStore('settings')
-        if (characters.keyPath !== 'character.id' || settings.keyPath !== null ||
-            characters.autoIncrement || settings.autoIncrement || db.objectStoreNames.length !== 2)
+        if (!compatibleSchema(characters, settings))
           throw new Error('Esquema físico incompatible')
       } catch (cause) {
         tx.abort()

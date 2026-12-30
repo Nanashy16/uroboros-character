@@ -1,7 +1,7 @@
 import type { Inspection, Inventory, RecoveryPort, RowState } from '../../application/recovery/inspect'
 import { CHARACTER_SCHEMA_VERSION } from '../../application/persistence/character-record.ts'
 import { validateCharacterRecord } from '../../application/persistence/validation/validate-record.ts'
-import { OpeningError, run } from './indexeddb.ts'
+import { compatibleSchema, OpeningError, run } from './indexeddb.ts'
 
 const validId = (id: unknown): id is string => typeof id === 'string' && !!id.trim()
 class BudgetExceeded extends Error {}
@@ -26,10 +26,7 @@ export function localRecovery(name = 'uroboros-character'): RecoveryPort {
     inspect: () => run<Inspection>(name, ['characters', 'settings'], 'readonly', s => {
       const characters = s.store('characters')
       const settings = s.store('settings')
-      if (characters.transaction.db.objectStoreNames.length !== 2 ||
-          characters.keyPath !== 'character.id' || settings.keyPath !== null ||
-          characters.autoIncrement || settings.autoIncrement ||
-          characters.indexNames.length || settings.indexNames.length)
+      if (!compatibleSchema(characters, settings))
         return s.finish({ status: 'incompatible', reason: 'structure' })
 
       const result: Inventory = {

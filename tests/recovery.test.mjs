@@ -147,3 +147,98 @@ test('F03-T08.A · Chrome aislado', {timeout:90000}, async t=>{
     })
   })
 })
+
+// AUD-A-01. Abrir sin versión evita que la propia comprobación actualice V1.
+async function migrationCase(input, variant) {
+  const name = crypto.randomUUID()
+  const create = indexedDB.open(name,1)
+  create.onupgradeneeded = () => {
+    const db = create.result
+    const stamp = '2026-03-01T10:00:00Z'
+    if (variant !== 'missing characters') {
+      const c = db.createObjectStore('characters',{
+        keyPath:variant === 'character path' ? ['character.id'] : 'character.id',
+        autoIncrement:variant === 'character increment',
+      })
+      if (variant === 'character index') c.createIndex('byRevision','revision')
+      for (const id of ['one','two'])
+        c.add({character:{...input,id},schemaVersion:1,revision:7,createdAt:stamp,
+          updatedAt:stamp,deletedAt:id === 'one' ? null : stamp})
+    }
+    if (variant !== 'missing settings') {
+      const s = db.createObjectStore('settings',{
+        keyPath:variant === 'settings path' ? 'key' : null,
+        autoIncrement:variant === 'settings increment',
+      })
+      if (variant === 'settings index') s.createIndex('byTag','tags',{multiEntry:true,unique:true})
+      for (const [key,value] of [['firstInstall','done'],['activeCharacterId','one'],
+        [['metadata',1],{tags:['A','B'],note:null}]]) {
+        if (s.keyPath) s.add({key,value})
+        else s.add(value,key)
+      }
+    }
+    if (variant === 'extra store') db.createObjectStore('extra').add({flag:true},42)
+  }
+  ;(await request(create)).close()
+
+  async function snapshotAll() {
+    const db = await request(indexedDB.open(name))
+    try {
+      const names = [...db.objectStoreNames]
+      const tx = db.transaction(names)
+      // Esperar al cierre efectivo de la lectura antes de solicitar el upgrade.
+      const completed = new Promise(resolve=>{ tx.oncomplete = resolve; tx.onabort = resolve })
+      const entries = source => new Promise((resolve,reject)=>{
+        const rows = []
+        const r = source.openCursor()
+        r.onerror = ()=>reject(r.error)
+        r.onsuccess = ()=>{
+          const cursor = r.result
+          if (!cursor) return resolve(rows)
+          rows.push([cursor.key,cursor.primaryKey,cursor.value])
+          cursor.continue()
+        }
+      })
+      const stores = await Promise.all(names.map(async name=>{
+        const store = tx.objectStore(name)
+        const indexes = [...store.indexNames].map(async name=>{
+          const index = store.index(name)
+          return {name,keyPath:index.keyPath,unique:index.unique,multiEntry:index.multiEntry,
+            entries:await entries(index)}
+        })
+        return {name,keyPath:store.keyPath,autoIncrement:store.autoIncrement,
+          entries:await entries(store),indexes:await Promise.all(indexes)}
+      }))
+      await completed
+      if (tx.error) throw tx.error
+      return {version:db.version,stores}
+    } finally { db.close() }
+  }
+
+  const before = await snapshotAll()
+  let outcome = 'opened'
+  try { await normal(name) } catch (error) {
+    if (error.cause?.reason === 'blocked') throw error.cause
+    outcome = error.code
+  }
+  return {before,after:await snapshotAll(),outcome}
+}
+
+test('AUD-A-01 · CA08-042/043 · conservación física de V1',async t=>{
+  const url = await origin(t)
+  await session(profile(t),async tab=>{
+    const page = await tab(url)
+    await page('('+setup+')('+JSON.stringify(wololo)+')')
+    for (const variant of ['character index','settings index','missing characters','missing settings',
+      'extra store','character path','settings path','character increment','settings increment','valid']) {
+      await t.test(variant,async()=>{
+        const {before,after,outcome} = await page('('+migrationCase+')(...'+JSON.stringify([wololo,variant])+')')
+        assert.equal(before.version,1)
+        const valid = variant === 'valid'
+        assert.equal(after.version,valid ? 2 : 1)
+        assert.deepEqual(after.stores,before.stores)
+        assert.equal(outcome,valid ? 'opened' : 'STORAGE_ERROR')
+      })
+    }
+  })
+})
