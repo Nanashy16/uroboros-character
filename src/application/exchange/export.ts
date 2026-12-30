@@ -87,11 +87,11 @@ const verified = new WeakSet<object>()
 export function isVerified(value: VerifiedExport) { return verified.has(value) }
 
 // Los bytes verificados permanecen privados. Cada lector obtiene su propia copia.
-function verify(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date, lifetime: AbortSignal) {
+function verify(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date, lifetime: AbortSignal, purpose: 'export' | 'recovery') {
   const exportedAt = clock().toISOString()
   const bytes = serialize({
     format: 'uroboros', app: 'uroboros-character', formatVersion: 1, kind, exportedAt, records,
-  })
+  }, purpose)
   const copy = Object.freeze({
     status: 'verified' as const, lifetime, exportedAt, kind, size: bytes.length,
     references: Object.freeze(records.map(({ character, revision }): Reference =>
@@ -106,10 +106,8 @@ export type VerifiedExport = ReturnType<typeof verify>
 
 export function verifySnapshot(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date,
   lifetime: AbortSignal, purpose: 'export' | 'recovery' = 'export') {
-  try { return verify(kind, records, clock, lifetime) }
+  try { return verify(kind, records, clock, lifetime, purpose) }
   catch (error) {
-    // El rescate distingue la falta de memoria de un documento inválido.
-    if (purpose === 'recovery' && error instanceof RangeError) throw error
     if (error instanceof ExchangeError && ['ER07-05', 'ER07-15'].includes(error.code))
       throw new ExportError('ER07-05')
     throw new ExportError('ER07-18')

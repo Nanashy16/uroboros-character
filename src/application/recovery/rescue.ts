@@ -47,7 +47,7 @@ export function createRescue(read: Read, lifetime: AbortSignal) {
       const file = verifySnapshot('character', [record as CharacterRecord & { deletedAt: null }], () => new Date(), signal, 'recovery')
       return { cut, file }
     } catch (error) {
-      if (error instanceof RangeError || error instanceof ExportError && error.code === 'ER07-05') stop('036')
+      if (error instanceof ExportError && error.code === 'ER07-05') stop('036')
       stop('029')
     }
   }

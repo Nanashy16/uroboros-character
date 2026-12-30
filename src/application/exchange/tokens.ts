@@ -20,7 +20,7 @@ export function safeKey(key: string) {
   if (key === '__proto__' || key === 'prototype' || key === 'constructor') fail(8)
 }
 
-export function scan(text: string) {
+export function scan(text: string, recovery = false) {
   let pos = 0
   let nodes = 0
   let kind: string | undefined
@@ -43,7 +43,10 @@ export function scan(text: string) {
     while (pos < text.length) {
       if (take('"')) {
         let value: string
-        try { value = JSON.parse(text.slice(start, pos)) } catch { fail(7) }
+        try { value = JSON.parse(text.slice(start, pos)) } catch (error) {
+          if (recovery && error instanceof RangeError) fail(5)
+          fail(7)
+        }
         unicode(value)
         return value
       }

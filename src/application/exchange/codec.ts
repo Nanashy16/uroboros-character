@@ -3,27 +3,47 @@ import { fail, limits, type ExchangeV1 } from './format.ts'
 import { safeKey, scan, unicode } from './tokens.ts'
 
 export function deserialize(bytes: Uint8Array) {
+  return read(bytes, false)
+}
+
+function read(bytes: Uint8Array, recovery: boolean) {
   if (!(bytes instanceof Uint8Array)) fail(6)
   if (bytes.byteLength > limits.collection) fail(5)
   let text: string
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { fail(6) }
-  const { kind } = scan(text)
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch (error) {
+    if (recovery && error instanceof RangeError) fail(5)
+    fail(6)
+  }
+  const { kind } = scan(text, recovery)
   if (kind === 'character' && bytes.byteLength > limits.character) fail(5)
-  return validateDocument(JSON.parse(text))
+  let document: unknown
+  try { document = JSON.parse(text) } catch (error) {
+    if (recovery && error instanceof RangeError) fail(5)
+    throw error
+  }
+  return validateDocument(document)
 }
 
 // Recorrido de datos planos sin invocar getters, toJSON ni iteradores del documento.
 // Contabiliza cada aparición de un objeto compartido, incluso en grafos cíclicos.
-function encode(input: unknown) {
+function encode(input: unknown, recovery: boolean) {
   const encoder = new TextEncoder()
   let budget: number = limits.collection
   let nodes = 0
+
+  // Limitar la clasificación a la conversión de texto, sin envolver la validación.
+  function utf8(text: string) {
+    try { return encoder.encode(text) } catch (error) {
+      if (recovery && error instanceof RangeError) fail(5)
+      throw error
+    }
+  }
 
   function quoted(text: string) {
     if (text.length > budget) fail(5)
     unicode(text)
     const token = JSON.stringify(text)
-    budget -= encoder.encode(token).length
+    budget -= utf8(token).length
     return token
   }
   function visit(value: unknown, depth: number): string {
@@ -59,7 +79,7 @@ function encode(input: unknown) {
 
   const text = visit(input, 1)
   if (budget < 0) fail(5)
-  return encoder.encode(text)
+  return utf8(text)
 }
 
 function equivalent(a: unknown, b: unknown): boolean {
@@ -70,9 +90,10 @@ function equivalent(a: unknown, b: unknown): boolean {
     keys.every(key => Object.hasOwn(b, key) && equivalent(Reflect.get(a, key), Reflect.get(b, key)))
 }
 
-export function serialize(document: ExchangeV1): Uint8Array {
-  const bytes = encode(document)
-  const copy = deserialize(bytes)
+export function serialize(document: ExchangeV1, purpose: 'export' | 'recovery' = 'export'): Uint8Array {
+  const recovery = purpose === 'recovery'
+  const bytes = encode(document, recovery)
+  const copy = read(bytes, recovery)
   if (!equivalent(document, copy.document)) fail(11)
   return bytes
 }

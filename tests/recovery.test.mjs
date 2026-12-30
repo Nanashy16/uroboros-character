@@ -406,19 +406,30 @@ test('F03-T08.B · 029 036 048 049 · compatibilidad y límites individuales',as
   await assert.rejects(manager.preview(ref),{code:'ER08-036'})
 })
 
-test('AUD-B-01 · CA08-036 · fallo de asignación al serializar y reintento',async t=>{
+for (const [target, method, stage] of [
+  [TextEncoder.prototype, 'encode', 'codificación'],
+  [TextDecoder.prototype, 'decode', 'decodificación'],
+  [JSON, 'parse', 'cadena JSON'],
+  [JSON, 'parse', 'documento JSON'],
+]) test('AUD-B-01 · CA08-036 · fallo de asignación en '+stage+' y reintento',async t=>{
   const {readFileSync}=await import('node:fs')
   const {createSession}=await import('../src/application/session.ts')
   const {verifySnapshot}=await import('../src/application/exchange/export.ts')
   const {deserialize}=await import('../src/application/exchange/codec.ts')
   const record=JSON.parse(readFileSync(new URL('./fixtures/exchange/full.json',import.meta.url))).records[0]
   const ref={id:record.character.id,revision:record.revision}
-  const s=createSession(async()=>null)
+  const save=t.mock.fn()
+  const s=createSession(async()=>null,save)
   await s.start()
   const manager=s.rescue({captureAvailable:async()=>structuredClone({record,selection:'none'})},()=>'idle')
-  const failAllocation=()=>t.mock.method(TextEncoder.prototype,'encode',()=>{
-    throw new RangeError('allocation failed')
-  },{times:1})
+  function failAllocation(){
+    const original=target[method]
+    const mock=t.mock.method(target,method,function(input){
+      if(stage==='documento JSON' && !input.startsWith('{')) return original.call(this,input)
+      mock.mock.restore()
+      throw new RangeError('allocation failed')
+    })
+  }
   const code=error=>error.code
   failAllocation()
   const preview=await manager.preview(ref).catch(code)
@@ -430,5 +441,17 @@ test('AUD-B-01 · CA08-036 · fallo de asignación al serializar y reintento',as
     {code:'ER07-18'})
   const file=await manager.prepare(await manager.preview(ref))
   assert.deepEqual(deserialize(file.bytes()).document.records,[record])
+  if(method==='decode'){
+    failAllocation()
+    assert.throws(()=>deserialize(file.bytes()),{code:'ER07-06'})
+    assert.throws(()=>deserialize(Uint8Array.of(0xff)),{code:'ER07-06'})
+  }
+  assert.equal(save.mock.callCount(),0)
   assert.deepEqual({preview,prepare},{preview:'ER08-036',prepare:'ER08-036'})
+})
+
+test('AUD-B-01 · un reloj inválido no es un fallo de asignación',async()=>{
+  const {verifySnapshot}=await import('../src/application/exchange/export.ts')
+  assert.throws(()=>verifySnapshot('character',[],()=>new Date(NaN),new AbortController().signal,'recovery'),
+    {code:'ER07-18'})
 })
