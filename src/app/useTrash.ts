@@ -176,7 +176,7 @@ export function useTrash(session: Session, wizard: boolean, show: () => void) {
     const source=recovery.kind==='ready'?recovery.attempt.origin:null
     setPanel({phase:'ready',intent,last,related:!!source && 'id' in source && source.id===id})
   }
-  return {panel,notice,manage,cancel,clear:()=>setNotice(undefined),
+  return {guard,hasDraft:()=>draft().kind!=='absent',panel,notice,manage,cancel,clear:()=>setNotice(undefined),
     submit:()=>{
       const ticket=current.current
       if(ticket && (panel?.phase==='retry' || panel?.phase==='ready'))

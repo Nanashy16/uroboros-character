@@ -14,6 +14,9 @@ import { CharacterCreation } from '../features/creation/CharacterCreation'
 import '../features/creation/creation.css'
 import { beginCreation, type Coordinator } from '../application/creation/coordinator'
 import { localCreation } from '../infrastructure/local/character-repository'
+import ExchangePanel from './ExchangePanel'
+import { useExchange } from './useExchange'
+import { startEmpty } from '../infrastructure/local/start-empty'
 import Selector from './Selector'
 import TrashConfirmation from './TrashConfirmation'
 import { useTrash } from './useTrash'
@@ -50,6 +53,7 @@ function App() {
   function close() {
     flow.clear()
     setOpen(false)
+    highlight(undefined)
     trigger.current?.focus()
   }
   const choose = session.selector(selectSession)
@@ -93,6 +97,17 @@ function App() {
     const next=session.snapshot()
     setOpen(!!next.character && next.status==='saved')
   })
+  const exchange = useExchange(session, flow.guard)
+  const [files, setFiles] = useState<'selector' | 'sheet'>()
+  const [restoreFiles, restore] = useState(false)
+  const [imported, highlight] = useState<string>()
+  const fileEntry = {
+    files: () => { flow.clear(); setFiles('selector') },
+    restoreFiles, imported,
+  }
+  useEffect(() => {
+    if (!files && restoreFiles) queueMicrotask(() => restore(false))
+  }, [files, restoreFiles])
   const management=flow.panel && <TrashConfirmation flow={flow}/>
   const [announcement,announce]=useState('')
   const [returnFocus,setReturnFocus]=useState(false)
@@ -109,6 +124,25 @@ function App() {
     const timeout=setTimeout(()=>announce(''),6500)
     return ()=>clearTimeout(timeout)
   },[announcement])
+  const [starting, setStarting] = useState(false)
+  const installing = useRef(false)
+  async function beginEmpty() {
+    if (installing.current) return
+    if (flow.hasDraft()) {
+      announce('Revisa el borrador de creación antes de continuar.')
+      return
+    }
+    installing.current = true
+    setStarting(true)
+    try {
+      const completed = await startEmpty()
+      await session.resume()
+      announce(completed ? '' : 'La instalación cambió. Revisa la selección actual.')
+      if (completed) restore(true)
+    } catch {
+      announce('No se pudo completar la bienvenida. Comprueba el almacenamiento local.')
+    } finally { installing.current = false; setStarting(false) }
+  }
   function create(){
     const attempt=beginCreation(session,localCreation(),()=>window.sessionStorage)
     if(!attempt) return announce('Espera a que termine la operación de la sesión.')
@@ -128,25 +162,46 @@ function App() {
       setReturnFocus(true)
     }}/>
   const retry = code === 'STORAGE_ERROR' && <button type="button" onClick={session.retry}>Reintentar</button>
-  if (!character) return (
+  const panel = files && <ExchangePanel exchange={exchange} active={character?.id}
+    sheet={files === 'sheet'} choose={choose}
+    leave={(destination, id) => {
+      highlight(id)
+      setFiles(undefined)
+      const list = destination === 'list' || (destination === 'back' && files === 'selector')
+      setOpen(list)
+      restore(list)
+      if (!list) {
+        if (destination === 'opened') setCurrentPage('play')
+        requestAnimationFrame(() => {
+          const entry = document.querySelector<HTMLButtonElement>('[data-sheet-export]')
+          const target = destination === 'opened' ? trigger.current : entry
+          target?.focus()
+        })
+      }
+    }}/>
+  if (!character) return <>
+    {panel}
     <main className="app session-panel" role="status">
       <h1>{labels[status]}</h1>
       {code && errors[code]} {retry}
       {code==='INVALID_DATA' && <p>Recarga la página para volver a consultar los datos.</p>}
-      {management || ((status === 'empty' || code === 'INVALID_STATE') &&
-        <Selector flow={flow} create={create} choose={choose} refresh={() => {flow.clear();void session.recover()}} />)}
+      {!files && (management || ((status === 'empty' || code === 'INVALID_STATE') &&
+        <Selector {...fileEntry} flow={flow} create={create} choose={choose} refresh={() => {flow.clear();void session.recover()}} />))}
       {announcement && <p>{announcement}</p>}
       {status === 'new' && <section className="welcome">
         <h2>Bienvenido a Uroboros</h2>
         <p>Crea tu primer personaje o transcribe una ficha de tu campaña.</p>
-        <button className="create-entry" onClick={create}>Crear personaje</button>
-        <button data-demo onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>
+        <button className="create-entry" disabled={starting} onClick={create}>Crear personaje</button>
+        <button data-demo disabled={starting} onClick={() => session.accept()}>Comenzar con una copia de Wololo</button>
+        <button data-empty disabled={starting} onClick={beginEmpty}>Empezar sin personaje</button>
+        <p>Esta opción termina la bienvenida sin crear una ficha. Después podrás importar desde Archivos.</p>
         <p>Tus personajes se guardan en este navegador.</p>
       </section>}
     </main>
-  )
+  </>
   const blocked = status === 'loading' || status === 'error' || status === 'conflict'
-  return (
+  return <>
+    {panel}
     <div className="app">
       <header className="app-header">
         <h1 className="app-title">
@@ -164,8 +219,8 @@ function App() {
 
       {announcement && <p className="created-notice" role="status">{announcement}
         <button onClick={()=>announce('')}>Cerrar aviso</button></p>}
-      {management || (open && !blocked && <Selector flow={flow} create={create} active={character.id} choose={choose}
-        close={close} />)}
+      {!files && (management || (open && !blocked && <Selector {...fileEntry} flow={flow} create={create} active={character.id} choose={choose}
+        close={close} />))}
       {blocked && <div role="alert" className="session-panel">
         {flow.notice?.alert && <p>{flow.notice.text}</p>}
         {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry}
@@ -252,7 +307,10 @@ function App() {
           )}
 
           {currentPage === 'character' && (
-            <CharacterPage character={character} />
+            <>
+              <button data-sheet-export onClick={() => setFiles('sheet')}>Exportar personaje</button>
+              <CharacterPage character={character} />
+            </>
           )}
 
           {currentPage === 'equipment' && (
@@ -268,7 +326,7 @@ function App() {
         </main>
       </div>
     </div>
-  )
+  </>
 }
 
 export default App
