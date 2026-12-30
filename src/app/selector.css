@@ -103,3 +103,36 @@ html:has(.selector:modal) #root {min-width:0}
 .app:has(.selector:modal) {overflow-x:clip}
 .selector .available article {display:grid;grid-template-columns:minmax(0,1fr)}
 .selector #selector-title:focus-visible {outline:3px solid #ffdb82}
+
+.selector [role=toolbar] {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.selector.exchange {width:min(52rem,95vw);font-size:1rem}
+.exchange :is(.file-grid,.file-list,section) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:12px;
+  min-width:0;
+}
+.exchange section {padding:12px;background:#211f1c;border-radius:10px}
+.exchange .file-list {overflow:auto;max-height:42dvh;padding:5px}
+.exchange small {display:block}
+.exchange button {font:inherit;font-weight:600}
+.exchange .file-list button {text-align:left}
+.exchange [aria-pressed=true] {border:2px solid #e5cb8e;background:#41351f}
+.exchange :is([data-copy],[data-import],[data-prepare],[data-download],[data-open-copy]),[data-sheet-export] {
+  background:#e5cb8e;color:#17150f;border:1px solid #e5cb8e;border-radius:8px;
+  min-height:44px;padding:.7rem;cursor:pointer;font-weight:600;
+}
+[data-sheet-export] {margin-bottom:12px;font-size:1rem;max-width:100%;overflow-wrap:anywhere}
+[data-sheet-export]:focus-visible {outline:3px solid #ffdb82;outline-offset:3px}
+@media(min-width:740px) {
+  .exchange .file-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:739px) {
+  .exchange .file-list {max-height:none;overflow:visible}
+}
+.exchange:has([data-choice]) .file-list {max-height:48dvh;overflow:auto}
+
+/* Archivos permanece montado al cambiar la selección. Su fondo inerte
+   es hermano del diálogo, a diferencia del selector de Personajes. */
+.exchange:modal + .app {overflow-x:clip}

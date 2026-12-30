@@ -21,6 +21,9 @@ function message(error: unknown) {
 
 type Props = {
   flow: ReturnType<typeof useTrash>
+  files: () => void
+  restoreFiles: boolean
+  imported?: string
   create?: () => void
   active?: string
   close?: () => void
@@ -28,7 +31,8 @@ type Props = {
   refresh?: () => void
 }
 
-export default function Selector({active, close, choose, refresh, create, flow}: Props) {
+export default function Selector({active, close, choose, refresh, create, flow, files, restoreFiles, imported}: Props) {
+  const [returnToFiles] = useState(restoreFiles)
   const dialog = useRef<HTMLDialogElement>(null)
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -48,12 +52,17 @@ export default function Selector({active, close, choose, refresh, create, flow}:
   useLayoutEffect(() => {
     const node = dialog.current
     node?.showModal()
-    node?.querySelector<HTMLButtonElement>('header button')?.focus()
+    if (returnToFiles) document.querySelector<HTMLButtonElement>('[data-files]')?.focus()
+    else node?.querySelector<HTMLButtonElement>('header button')?.focus()
     return () => node?.close()
-  }, [])
+  }, [returnToFiles])
   useLayoutEffect(()=>{
     if(!notice) {
-      if(error) dialog.current?.querySelector<HTMLElement>('#selector-title')?.focus()
+      if (returnToFiles && imported && rows && !trash) {
+        Array.from(document.querySelectorAll<HTMLButtonElement>('[data-open]'))
+          .find(button => button.dataset.id === imported)?.focus()
+      }
+      if(error && (dialog.current || (returnToFiles && imported))) document.getElementById('selector-title')?.focus()
       return
     }
     const id=notice.focus ?? notice.restore
@@ -62,7 +71,7 @@ export default function Selector({active, close, choose, refresh, create, flow}:
     const heading=document.getElementById('selector-title')
     if(target) target.focus()
     else heading?.focus()
-  },[notice,rows,trash,error])
+  },[notice,rows,trash,error,returnToFiles,imported])
   useEffect(() => {
     let live = true
     // El primer efecto de StrictMode puede quedar anulado antes de abrir IndexedDB.
@@ -110,13 +119,27 @@ export default function Selector({active, close, choose, refresh, create, flow}:
   const content = <>
     <header>
       <h2 tabIndex={-1} id="selector-title">{trash?'Papelera':'Disponibles'}</h2>
-      {close && <button disabled={busy} onClick={dismiss}>Cerrar</button>}
+      {close && !trash ? <div role="toolbar" aria-label="Personajes. Usa las flechas izquierda y derecha"
+        onKeyDown={event => {
+          if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
+          event.preventDefault()
+          const buttons = event.currentTarget.querySelectorAll('button')
+          const last = event.key === 'End' || (event.key !== 'Home' && event.target === buttons[0])
+          buttons[last ? 1 : 0].focus()
+        }}>
+        <button disabled={busy} onClick={dismiss}>Cerrar</button>
+        <span aria-hidden="true">↔</span>
+        <button tabIndex={-1} data-files disabled={busy} onClick={files}>Archivos</button>
+      </div> : close ? <button disabled={busy} onClick={dismiss}>Cerrar</button> :
+        !trash && <button data-files disabled={busy} onClick={files}>Archivos</button>}
     </header>
     {notice?.text && !error && <div className="outcome" role={notice.alert?'alert':'status'}>
       {notice.text}
       {notice.moved && <button data-see onClick={()=>view(true)}>Ver papelera</button>}
     </div>}
-    {error && <p role="alert">{notice?.confirmed?'El cambio se ha guardado, pero no se ha podido actualizar la lista. ':''}{error}</p>}
+    {error && <p role="alert">
+      {returnToFiles && imported && !trash && !notice && 'Copia creada. Lista sin actualizar. '}
+      {notice?.confirmed?'El cambio se ha guardado, pero no se ha podido actualizar la lista. ':''}{error}</p>}
     <div role="status">{busy ? 'Cambiando de personaje…' :
       !rows && !error ? 'Consultando fichas…' :
       rows?.length === 0 ? trash ? 'La papelera está vacía.' : 'No hay personajes disponibles.' : ''}</div>
@@ -135,12 +158,12 @@ export default function Selector({active, close, choose, refresh, create, flow}:
       <div className="cards available">
         {rows?.map(row=>(
         <article key={row.character.id} aria-label={identity(row)}>
-          <button data-open data-restored={notice?.restore===row.character.id} data-id={row.character.id}
+          <button data-open data-restored={notice?.restore===row.character.id || imported===row.character.id} data-id={row.character.id}
             disabled={busy} aria-current={row.character.id===active}
             aria-label={(row.character.id===active?'Volver a ':'Abrir ')+identity(row)}
             onClick={()=>void pick(row.character.id)}>
             <strong>{nameOf(row)}</strong>
-            <b>{row.character.id===active?'Activo · Volver':notice?.restore===row.character.id?'Restaurado · Abrir':'Abrir'}</b>
+            <b>{row.character.id===active?'Activo · Volver':imported===row.character.id?'Copia · Abrir':notice?.restore===row.character.id?'Restaurado · Abrir':'Abrir'}</b>
             {row.character.identity.race && <span>{row.character.identity.race}</span>}
             <small onClick={e=>e.stopPropagation()}>ID · <bdi>{row.character.id}</bdi></small>
           </button>
@@ -168,10 +191,10 @@ export default function Selector({active, close, choose, refresh, create, flow}:
   return close ? <dialog className="selector" ref={dialog} aria-labelledby="selector-title"
     onKeyDown={e=>{
       if(e.key!=='Tab') return
-      const items=e.currentTarget.querySelectorAll<HTMLElement>('button:enabled,[role=button][tabindex="0"]')
+      const items=e.currentTarget.querySelectorAll<HTMLElement>('button:enabled:not([tabindex="-1"]),[role=button][tabindex="0"]')
       const first=items[0],last=items[items.length-1]
       if(!first || document.activeElement===(e.shiftKey?first:last) ||
-        (e.shiftKey && document.activeElement?.id==='selector-title')){
+        (e.shiftKey && (document.activeElement?.id==='selector-title' || document.activeElement?.hasAttribute('data-files')))){
         e.preventDefault()
         const target=e.shiftKey?last:first
         target?.focus()
