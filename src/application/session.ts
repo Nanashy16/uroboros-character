@@ -600,6 +600,18 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     })
   }
 
+  function sheetEditor() {
+    const current = generation
+    const record = confirmed
+    const base = state.character
+    return (action: Extract<CharacterAction, { type: 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
+      if (!base || base !== state.character || current !== generation ||
+          record !== confirmed || state.status !== 'saved') return false
+      dispatch(action)
+      return state.character !== base
+    }
+  }
+
   return {
     id: Symbol('session'),
     start() {
@@ -624,15 +636,16 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         ? select(id, commit) : Promise.resolve(false)
     },
     identityEditor() {
-      const current = generation
-      const record = confirmed
+      const apply = sheetEditor()
       const base = state.character
-      return (draft: import('../features/character/identity').IdentityDraft) => {
-        if (!base || base !== state.character || current !== generation ||
-            record !== confirmed || state.status !== 'saved') return false
-        dispatch({ type: 'EDIT_IDENTITY', base, draft })
-        return state.character !== base
-      }
+      return (draft: import('../features/character/identity').IdentityDraft) =>
+        !!base && apply({ type: 'EDIT_IDENTITY', base, draft })
+    },
+    attributeEditor() {
+      const apply = sheetEditor()
+      const base = state.character
+      return (draft: import('../features/character/attributes').AttributeDraft, accepted: boolean) =>
+        !!base && apply({ type: 'EDIT_ATTRIBUTES', base, draft, accepted })
     },
     forCurrentCharacter() {
       const current = generation

@@ -2,7 +2,12 @@ import AttributeCard from '../components/AttributeCard'
 
 import { IdentityEditor, type EditorProps } from './IdentityEditor'
 
-function CharacterPage({ character, ...editor }: EditorProps) {
+import { AttributeEditor, type AttributeCommit } from './AttributeEditor'
+import { keys, labels, stats, statKeys } from '../features/character/attributes'
+import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats'
+
+function CharacterPage({ character, commitAttributes, ...editor }: EditorProps & { commitAttributes: AttributeCommit }) {
+  const values = calculateCharacterStats(character)
   return (
     <>
       <section className="character-header">
@@ -47,36 +52,12 @@ function CharacterPage({ character, ...editor }: EditorProps) {
           <h2>Atributos y habilidades</h2>
         </div>
 
+        <AttributeEditor character={character} ready={editor.ready} commit={commitAttributes} />
+        <div className="sheet-stats">
+          {statKeys.map(key => <span key={key}>{stats[key]} <strong>{values[key]}</strong></span>)}
+        </div>
         <div className="attributes-grid">
-          <AttributeCard
-            name="Fuerza"
-            attribute={character.attributes.strength}
-          />
-
-          <AttributeCard
-            name="Destreza"
-            attribute={character.attributes.dexterity}
-          />
-
-          <AttributeCard
-            name="Vitalidad"
-            attribute={character.attributes.vitality}
-          />
-
-          <AttributeCard
-            name="Inteligencia"
-            attribute={character.attributes.intelligence}
-          />
-
-          <AttributeCard
-            name="Sabiduría"
-            attribute={character.attributes.wisdom}
-          />
-
-          <AttributeCard
-            name="Energía"
-            attribute={character.attributes.energy}
-          />
+          {keys.map(key => <AttributeCard key={key} name={labels[key]} attribute={character.attributes[key]} />)}
         </div>
       </section>
 
