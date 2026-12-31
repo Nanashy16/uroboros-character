@@ -53,3 +53,18 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.sheet-stats { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-bottom: 1.25rem; }
+.sheet-stats strong { color: #ffdc84; }
+.skill-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.skill-edit > div { min-width: 0; }
+.identity-editor .resource-consent { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.identity-editor input[type=checkbox] { width: 44px; flex: none; accent-color: #e2be69; }
+.attribute-header, .skill-row { flex-wrap: wrap; }
+.attribute-value { height: auto; min-height: 38px; max-width: 100%; padding: 4px; border-radius: 20px; }
