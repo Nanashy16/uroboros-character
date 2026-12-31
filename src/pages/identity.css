@@ -68,3 +68,19 @@
 .identity-editor input[type=checkbox] { width: 44px; flex: none; accent-color: #e2be69; }
 .attribute-header, .skill-row { flex-wrap: wrap; }
 .attribute-value { height: auto; min-height: 38px; max-width: 100%; padding: 4px; border-radius: 20px; }
+
+.xp-panel { margin-bottom: 2rem; }
+.xp-panel dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+}
+.xp-panel dl div { background: #222; padding: 1rem; border-radius: 12px; }
+.xp-panel dl div:nth-child(-n+2) { background: #30291e; color: #ffdc84; }
+.xp-panel dd { margin: .4rem 0 0; font-size: 1.5rem; font-weight: bold; }
+.xp-panel p { color: #ccc; line-height: 1.5; }
+.xp-panel .identity-open { margin: .5rem 0; }
+.xp-panel .identity-open + .identity-open { margin-inline-start: .5rem; max-width: calc(100% - .5rem); }
+.xp-options button { width: 100%; margin-top: .5rem; text-align: left; }
+.xp-options button[aria-pressed=true] { color: #171410; background: #e2be69; }
+.xp-options button[aria-disabled=true] { color: #ccc; border-color: #777; }

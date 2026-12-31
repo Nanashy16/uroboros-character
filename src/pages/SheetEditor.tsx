@@ -3,6 +3,7 @@ import type { Character } from '../domain/uroboros/character'
 import './identity.css'
 
 export type Controls<T> = {
+  character: Character
   draft: T
   setDraft: (value: T) => void
   focus: (id: string) => void
@@ -14,6 +15,7 @@ type Props<T> = {
   title: string
   first: string
   hint?: string
+  operation?: string
   start: (base: Character) => T
   prepare: (base: Character, draft: T) => {
     errors: Record<string, string>
@@ -37,7 +39,7 @@ export function SheetEditor<T>(props: Props<T>) {
   </>
 }
 
-function Editor<T>({ character, commit, stale, close, title, first, hint, start, prepare, render: Fields }: Props<T> & { stale: boolean; close: () => void }) {
+function Editor<T>({ character, commit, stale, close, title, first, hint, operation, start, prepare, render: Fields }: Props<T> & { stale: boolean; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(() => start(character))
   const [review, setReview] = useState(false)
@@ -87,14 +89,14 @@ function Editor<T>({ character, commit, stale, close, title, first, hint, start,
   return <dialog ref={dialog} className="identity-editor" aria-labelledby="edit-title"
     onCancel={event => { event.preventDefault(); cancel() }}>
     <h2 id="edit-title" tabIndex={-1}>{review ? 'Revisar cambios' : title}</h2>
-    <p>Corrección manual · {hint} El borrador se pierde al cerrar la pestaña. Solo se guardará al confirmar.</p>
+    <p>{operation ?? 'Corrección manual'} · {hint} El borrador se pierde al cerrar la pestaña. Solo se guardará al confirmar.</p>
     {blocked && <p role="alert">La ficha ha cambiado o la sesión está bloqueada. No se aplicó el borrador. Cierra el editor y revisa la ficha.</p>}
     {!review && attempted && invalid.length > 0 && <div className="identity-error">
       <strong>Revisa estos campos</strong>
       {invalid.map(id => <button key={id} onClick={() => focus(id)}>{errors[id]}</button>)}
     </div>}
     {!review && <>
-      <Fields draft={draft} setDraft={setDraft} field={field} focus={focus} />
+      <Fields character={character} draft={draft} setDraft={setDraft} field={field} focus={focus} />
     </>}
     {review && <ul>{differences.map((text, i) => <li key={i}>{text}</li>)}</ul>}
     <div role="status">{warnings.map(text => <p key={text} className="identity-warning">{text}</p>)}</div>

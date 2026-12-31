@@ -342,7 +342,8 @@ function App() {
             <>
               <button data-sheet-export onClick={() => setFiles('sheet')}>Exportar personaje</button>
               <CharacterPage character={character} ready={status === 'saved'}
-                commit={session.identityEditor()} commitAttributes={session.attributeEditor()} />
+                commit={session.identityEditor()} commitAttributes={session.attributeEditor()}
+                commitExperience={session.experienceEditor()} commitGrant={session.grantEditor()} />
             </>
           )}
 
