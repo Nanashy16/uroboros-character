@@ -1,8 +1,9 @@
+import { geometry } from './helpers/editor-geometry.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build, preview } from 'vite'
 import { profile, session } from './helpers/chrome.mjs'
-import { add, click, key, raw, shot, seed, size, visible, wait } from './helpers/trash-ui.mjs'
+import { add, click, key, raw, shot, seed, visible, wait } from './helpers/trash-ui.mjs'
 
 const open = async p => {
   await click(p,'nav button:nth-child(2)')
@@ -42,30 +43,10 @@ test('Atributos · producción, teclado, recursos, reapertura y dos pestañas', 
     await click(p,'#edit-strength-add')
     await type(p,'strength-3-name','A'.repeat(500))
     await type(p,'strength-3-value','0')
-    async function geometry() {
-      for (const zoom of [100,200]) {
-        await p('document.documentElement.style.fontSize="'+zoom+'%"')
-        for (const screen of [[320,568],[390,844],[768,1024],[1280,720],[568,320]]) {
-          await size(p,screen)
-          assert.deepEqual(await p(`(()=>{
-            const d=document.querySelector('dialog'), errors=[], boxes=[]
-            if(d.scrollWidth>d.clientWidth+1 || document.documentElement.scrollWidth>innerWidth+1) errors.push('ancho')
-            for(const n of d.querySelectorAll('input,button')) {
-              const b=n.getBoundingClientRect()
-              if(b.width<44 || b.height<44 || !(n.labels?.length || n.innerText)) errors.push(n.outerHTML.slice(0,100))
-              if(boxes.some(a=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top)) errors.push('solape')
-              boxes.push(b)
-            }
-            return errors
-          })()`),[],JSON.stringify({zoom,screen}))
-        }
-      }
-      await p('document.documentElement.style.fontSize="100%"')
-    }
-    await geometry()
+    await geometry(p)
     await click(p,review)
     await visible(p,confirm)
-    await geometry()
+    await geometry(p)
     await p('window.confirm=()=>true')
     await click(p,'.identity-actions button')
     assert.deepEqual(await raw(p),initial)

@@ -1,3 +1,4 @@
+import { prepareExperience, prepareGrant } from './experience.ts'
 import { prepareAttributes } from './attributes.ts'
 import { prepareIdentity } from './identity.ts'
 import type { Character } from '../../domain/uroboros/character'
@@ -8,6 +9,12 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
   const { resources, inventory, equipment } = state
 
   switch (action.type) {
+    case 'GRANT_XP':
+      return action.base === state ? prepareGrant(state, action.destination).candidate : state
+
+    case 'EDIT_EXPERIENCE':
+      return action.base === state ? prepareExperience(state, action.draft).candidate : state
+
     case 'EDIT_ATTRIBUTES':
       return action.base === state ? prepareAttributes(state, action.draft, action.accepted).candidate : state
 

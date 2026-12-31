@@ -23,7 +23,7 @@ type State = {
   character?: Character
   code?: Code
 }
-type Mode = 'start' | 'accept' | 'resume' | 'reload'
+type Mode = 'verifyXp' | 'start' | 'accept' | 'resume' | 'reload'
 
 // El reducer mantiene el orden de las propiedades del registro validado.
 const same = (a?: Character, b?: Character) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -77,7 +77,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     publish(conflict ? 'conflict' : 'error', state.character, code)
   }
 
-  async function read(mode: Mode) {
+  async function read(mode: Mode): Promise<void> {
     if (closed || operation) return
     const token = operation = ++serial
     if (mode !== 'resume' || blocked()) publish('loading')
@@ -89,6 +89,17 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         if (!result || result === 'new') return fail({code:'NOT_FOUND'}, mode)
         if (result.character.id !== confirmed.character.id || result.deletedAt != null)
           return fail({code:'INVALID_STATE'}, mode)
+        if (mode === 'verifyXp') {
+          // Una respuesta perdida puede ocultar una escritura ya confirmada.
+          if (result.revision === confirmed.revision + 1 && equivalent(result.character, state.character)) {
+            confirmed = result
+            return publish('saved', result.character)
+          }
+          if (result.revision !== confirmed.revision || !equivalent(result.character, confirmed.character))
+            return fail({code:'REVISION_CONFLICT'}, mode)
+          publish('pending')
+          return flush()
+        }
         if (result.revision < confirmed.revision ||
             (mode !== 'reload' && result.revision !== confirmed.revision && changed()))
           return fail({code:'REVISION_CONFLICT'}, mode)
@@ -187,6 +198,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     if (locked || closed || state.code !== 'STORAGE_ERROR' || operation) return
     if (retryMode === 'recover' || retryMode === 'discard') return recover(retryMode === 'discard')
     if (retryMode !== 'save') return read(retryMode)
+    if (confirmed && state.character?.progression !== confirmed.character.progression) return read('verifyXp')
     publish(changed() ? 'pending' : 'saved')
     return flush()
   }
@@ -604,7 +616,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     const current = generation
     const record = confirmed
     const base = state.character
-    return (action: Extract<CharacterAction, { type: 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
+    return (action: Extract<CharacterAction, { type: 'GRANT_XP' | 'EDIT_EXPERIENCE' | 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
       if (!base || base !== state.character || current !== generation ||
           record !== confirmed || state.status !== 'saved') return false
       dispatch(action)
@@ -640,6 +652,18 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       const base = state.character
       return (draft: import('../features/character/identity').IdentityDraft) =>
         !!base && apply({ type: 'EDIT_IDENTITY', base, draft })
+    },
+    grantEditor() {
+      const apply = sheetEditor()
+      const base = state.character
+      return (destination: import('../features/character/experience').Grant) =>
+        !!base && apply({ type: 'GRANT_XP', base, destination })
+    },
+    experienceEditor() {
+      const apply = sheetEditor()
+      const base = state.character
+      return (draft: import('../features/character/experience').ExperienceDraft) =>
+        !!base && apply({ type: 'EDIT_EXPERIENCE', base, draft })
     },
     attributeEditor() {
       const apply = sheetEditor()
