@@ -1,0 +1,55 @@
+.identity-open, .identity-editor button {
+  min-height: 44px;
+  padding: .65rem 1rem;
+  background: #28251f;
+  border: 1px solid #aa9054;
+  color: #ffdc84;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.identity-open { margin-bottom: 2rem; max-width: 100%; }
+.identity-editor {
+  width: min(42rem, 95vw);
+  max-width: 95vw;
+  max-height: 92dvh;
+  padding: clamp(14px, 3vw, 28px);
+  color: #f3f3f3;
+  background: #1b1b1b;
+  border: 1px solid #75633c;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+}
+.identity-editor::backdrop { background: #000b; }
+.identity-editor h2 { margin: 0; }
+.identity-editor p { color: #ccc; }
+.identity-editor .identity-warning { color: #ffdc84; }
+.identity-editor .identity-error, .identity-editor [role=alert] { color: #ffb6ad; }
+.identity-editor .identity-error button { display: block; margin-top: 8px; text-align: left; }
+.identity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.identity-grid > :last-child { grid-column: 1 / -1; }
+.identity-editor fieldset { min-width: 0; margin: 0 0 16px; padding: 12px; border: 1px solid #716955; border-radius: 8px; }
+.identity-editor label { display: block; margin: 8px 0; }
+.identity-editor :is(input, textarea) {
+  width: 100%; min-width: 0; min-height: 44px; padding: 10px;
+  background: #101010; border: 1px solid #888; border-radius: 6px; color: white;
+}
+.identity-editor textarea { resize: vertical; max-height: 50dvh; }
+.identity-editor li { white-space: pre-wrap; margin-block: 12px; }
+.identity-actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
+.identity-editor .primary { color: #171410; background: #e2be69; font-weight: 700; }
+.identity-open:disabled, .identity-editor button:disabled { opacity: .6; cursor: default; }
+.identity-open:focus-visible, .identity-editor :focus-visible { outline: 3px solid #ffdc84; outline-offset: 2px; }
+
+/* El texto de la ficha sigue ocupando espacio detrás del diálogo modal. */
+.main-content:has(.identity-open) { overflow-wrap: anywhere; }
+.main-content:has(.identity-open) .character-header > div { min-width: 0; }
+.main-content:has(.identity-open) :is(.biography-card, .trait-card) p { white-space: pre-wrap; }
+.identity-open { scroll-margin-block: 8px max(88px, 4.5rem); }
+.identity-editor :is(button, legend, fieldset, .identity-grid > div) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
