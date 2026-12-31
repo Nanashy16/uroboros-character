@@ -1,3 +1,4 @@
+import { preparePurchase } from './purchase.ts'
 import { prepareExperience, prepareGrant } from './experience.ts'
 import { prepareAttributes } from './attributes.ts'
 import { prepareIdentity } from './identity.ts'
@@ -9,6 +10,9 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
   const { resources, inventory, equipment } = state
 
   switch (action.type) {
+    case 'BUY_POINT':
+      return action.base === state ? preparePurchase(state, action.target, action.accepted).candidate : state
+
     case 'GRANT_XP':
       return action.base === state ? prepareGrant(state, action.destination).candidate : state
 
