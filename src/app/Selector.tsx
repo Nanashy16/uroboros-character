@@ -21,6 +21,8 @@ function message(error: unknown) {
 
 type Props = {
   flow: ReturnType<typeof useTrash>
+  review: () => void
+  returnReview: boolean
   files: () => void
   restoreFiles: boolean
   imported?: string
@@ -31,7 +33,8 @@ type Props = {
   refresh?: () => void
 }
 
-export default function Selector({active, close, choose, refresh, create, flow, files, restoreFiles, imported}: Props) {
+export default function Selector({review, returnReview, active, close, choose, refresh, create, flow, files, restoreFiles, imported}: Props) {
+  const [fromReview] = useState(returnReview)
   const [returnToFiles] = useState(restoreFiles)
   const dialog = useRef<HTMLDialogElement>(null)
   const lock = useRef(false)
@@ -52,10 +55,11 @@ export default function Selector({active, close, choose, refresh, create, flow, 
   useLayoutEffect(() => {
     const node = dialog.current
     node?.showModal()
-    if (returnToFiles) document.querySelector<HTMLButtonElement>('[data-files]')?.focus()
+    if (fromReview) document.querySelector<HTMLButtonElement>('[data-review]')?.focus()
+    else if (returnToFiles) document.querySelector<HTMLButtonElement>('[data-files]')?.focus()
     else node?.querySelector<HTMLButtonElement>('header button')?.focus()
     return () => node?.close()
-  }, [returnToFiles])
+  }, [returnToFiles, fromReview])
   useLayoutEffect(()=>{
     if(!notice) {
       if (returnToFiles && imported && rows && !trash) {
@@ -124,14 +128,18 @@ export default function Selector({active, close, choose, refresh, create, flow, 
           if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
           event.preventDefault()
           const buttons = event.currentTarget.querySelectorAll('button')
-          const last = event.key === 'End' || (event.key !== 'Home' && event.target === buttons[0])
-          buttons[last ? 1 : 0].focus()
+          const index = Array.from(buttons).indexOf(event.target as HTMLButtonElement)
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+            (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+          buttons[next].focus()
         }}>
         <button disabled={busy} onClick={dismiss}>Cerrar</button>
         <span aria-hidden="true">↔</span>
         <button tabIndex={-1} data-files disabled={busy} onClick={files}>Archivos</button>
+        <button tabIndex={-1} data-review disabled={busy} onClick={review}>Revisar datos locales</button>
       </div> : close ? <button disabled={busy} onClick={dismiss}>Cerrar</button> :
-        !trash && <button data-files disabled={busy} onClick={files}>Archivos</button>}
+        !trash && <><button data-files disabled={busy} onClick={files}>Archivos</button>
+          <button data-review disabled={busy} onClick={review}>Revisar datos locales</button></>}
     </header>
     {notice?.text && !error && <div className="outcome" role={notice.alert?'alert':'status'}>
       {notice.text}
@@ -154,6 +162,7 @@ export default function Selector({active, close, choose, refresh, create, flow, 
       setError('')
       setVersion(n => n + 1)
     }}>{notice?.confirmed?'Actualizar lista':'Actualizar'}</button>}
+    {error && trash && <button data-review onClick={review}>Revisar datos locales</button>}
     {trash ? rows && <TrashPanel rows={rows} disabled={busy} manage={act}/> :
       <div className="cards available">
         {rows?.map(row=>(
@@ -194,7 +203,7 @@ export default function Selector({active, close, choose, refresh, create, flow, 
       const items=e.currentTarget.querySelectorAll<HTMLElement>('button:enabled:not([tabindex="-1"]),[role=button][tabindex="0"]')
       const first=items[0],last=items[items.length-1]
       if(!first || document.activeElement===(e.shiftKey?first:last) ||
-        (e.shiftKey && (document.activeElement?.id==='selector-title' || document.activeElement?.hasAttribute('data-files')))){
+        (e.shiftKey && (document.activeElement?.id==='selector-title' || document.activeElement?.matches('header [data-files],header [data-review]')))){
         e.preventDefault()
         const target=e.shiftKey?last:first
         target?.focus()

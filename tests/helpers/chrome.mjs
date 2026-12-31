@@ -113,7 +113,7 @@ export async function session(dir, work, binary = executable()) {
   }
   try {
     await send('Browser.getVersion')
-    return await work(tab, send)
+    return await work(tab, send, async () => { child.kill('SIGKILL'); await exit })
   } finally {
     const kill = setTimeout(() => child.kill('SIGKILL'), 8000)
     try {
