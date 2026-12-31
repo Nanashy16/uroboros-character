@@ -89,6 +89,13 @@
   font-weight: 700;
 }
 
+.navigation-button:focus-visible,
+.session-panel button:focus-visible,
+.inventory-action-group button:focus-visible {
+  outline: 2px solid #ffdc84;
+  outline-offset: 2px;
+}
+
 .main-content {
   width: 100%;
   max-width: 1200px;
@@ -384,6 +391,7 @@
 
   .sidebar {
     position: fixed;
+    container-type: inline-size;
 
     z-index: 10;
 
@@ -402,20 +410,34 @@
   .navigation {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+  }
+
+  /* El umbral en rem también responde al aumento del texto. */
+  @container (width < 12rem) {
+    .navigation {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  /* Reservar el contorno superior y el espacio de la barra fija al tabular. */
+  .session-panel[role="alert"] button,
+  .equipment-controls button,
+  .inventory-action-group button {
+    scroll-margin-block: 8px max(88px, 4.5rem);
   }
 
   .navigation-button {
     min-height: 48px;
 
     padding: 8px 4px;
+    overflow-wrap: anywhere;
 
     text-align: center;
     font-size: 0.8rem;
   }
 
   .main-content {
-    padding: 20px 16px 88px;
+    padding: 20px 16px max(88px, 4.5rem);
   }
 
   .character-header {
@@ -788,6 +810,10 @@
 }
 /* Equipment and inventory */
 
+.main-content:has(.inventory-form) {
+  overflow-wrap: anywhere;
+}
+
 .equipment-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -901,8 +927,8 @@
 
 .inventory-action-group {
   display: grid;
-  grid-template-columns: repeat(2, 44px);
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(44px, max-content));
+  gap: 8px;
 }
 
 .inventory-action-group span {
@@ -984,17 +1010,19 @@
   }
 
   .inventory-actions {
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 12px;
   }
 
   .inventory-action-group {
-    flex: 1;
+    flex: 1 1 104px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .inventory-action-group button {
     min-height: 48px;
+    padding-inline: 2px;
   }
 }
 /* Masteries catalog */
@@ -1559,6 +1587,8 @@
 }
 
 .selector-trigger {
+  min-height: 44px;
+  min-width: 44px;
   background: transparent;
   border: none;
   border-bottom: 1px dotted #c7a95a;
