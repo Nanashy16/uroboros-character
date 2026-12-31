@@ -419,9 +419,11 @@
     }
   }
 
-  /* Dejar visible el foco al tabular por las acciones de conflicto. */
-  .session-panel[role="alert"] button {
-    scroll-margin-bottom: max(88px, 4.5rem);
+  /* Reservar el contorno superior y el espacio de la barra fija al tabular. */
+  .session-panel[role="alert"] button,
+  .equipment-controls button,
+  .inventory-action-group button {
+    scroll-margin-block: 8px max(88px, 4.5rem);
   }
 
   .navigation-button {
