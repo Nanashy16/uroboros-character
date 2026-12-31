@@ -1,3 +1,4 @@
+import { prepareIdentity } from './identity.ts'
 import type { Character } from '../../domain/uroboros/character'
 import { calculateCharacterStats } from '../../domain/uroboros/rules/character-stats.ts'
 import type { CharacterAction } from './character-actions'
@@ -6,6 +7,9 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
   const { resources, inventory, equipment } = state
 
   switch (action.type) {
+    case 'EDIT_IDENTITY':
+      return action.base === state ? prepareIdentity(state, action.draft).candidate : state
+
     case 'SET_HEALTH':
     case 'SET_MANA': {
       const key = action.type === 'SET_HEALTH' ? 'health' : 'mana'

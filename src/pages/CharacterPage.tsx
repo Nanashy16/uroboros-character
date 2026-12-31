@@ -1,8 +1,8 @@
 import AttributeCard from '../components/AttributeCard'
 
-import type { Character } from '../domain/uroboros/character'
+import { IdentityEditor, type EditorProps } from './IdentityEditor'
 
-function CharacterPage({ character }: { character: Character }) {
+function CharacterPage({ character, ...editor }: EditorProps) {
   return (
     <>
       <section className="character-header">
@@ -39,6 +39,8 @@ function CharacterPage({ character }: { character: Character }) {
           </div>
         </div>
       </section>
+
+      <IdentityEditor character={character} {...editor} />
 
       <section className="dashboard-section">
         <div className="section-heading">
@@ -84,10 +86,10 @@ function CharacterPage({ character }: { character: Character }) {
         </div>
 
         <div className="traits-grid">
-          {character.racialTraits.map((trait) => (
+          {character.racialTraits.map((trait, index) => (
             <article
               className="trait-card"
-              key={trait.id}
+              key={index}
             >
               <h3>{trait.name}</h3>
 

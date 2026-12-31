@@ -623,6 +623,17 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       return (id: string) => epoch === generation && origin === confirmed?.character.id
         ? select(id, commit) : Promise.resolve(false)
     },
+    identityEditor() {
+      const current = generation
+      const record = confirmed
+      const base = state.character
+      return (draft: import('../features/character/identity').IdentityDraft) => {
+        if (!base || base !== state.character || current !== generation ||
+            record !== confirmed || state.status !== 'saved') return false
+        dispatch({ type: 'EDIT_IDENTITY', base, draft })
+        return state.character !== base
+      }
+    },
     forCurrentCharacter() {
       const current = generation
       return (action: CharacterAction) => {
