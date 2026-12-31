@@ -41,3 +41,15 @@
 .identity-editor .primary { color: #171410; background: #e2be69; font-weight: 700; }
 .identity-open:disabled, .identity-editor button:disabled { opacity: .6; cursor: default; }
 .identity-open:focus-visible, .identity-editor :focus-visible { outline: 3px solid #ffdc84; outline-offset: 2px; }
+
+/* El texto de la ficha sigue ocupando espacio detrás del diálogo modal. */
+.main-content:has(.identity-open) { overflow-wrap: anywhere; }
+.main-content:has(.identity-open) .character-header > div { min-width: 0; }
+.main-content:has(.identity-open) :is(.biography-card, .trait-card) p { white-space: pre-wrap; }
+.identity-open { scroll-margin-block: 8px max(88px, 4.5rem); }
+.identity-editor :is(button, legend, fieldset, .identity-grid > div) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

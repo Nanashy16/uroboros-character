@@ -53,11 +53,16 @@ test('Identidad · producción, teclado, homónimos, reapertura y dos pestañas'
       await p('document.documentElement.style.fontSize="'+zoom+'%"')
       for (const screen of [[320,568],[390,844],[768,1024],[1280,720],[568,320]]) {
         await size(p,screen)
-        assert.equal(await p(`(()=>{
+        assert.deepEqual(await p(`(()=>{
           const d=document.querySelector('dialog')
-          return d.scrollWidth<=d.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1 &&
-            [...d.querySelectorAll('button,input,textarea')].every(n=>n.getBoundingClientRect().height>=44)
-        })()`),true,JSON.stringify({zoom,screen}))
+          const errors=[]
+          if(d.scrollWidth>d.clientWidth+1) errors.push(['dialog',d.scrollWidth,d.clientWidth])
+          if(document.documentElement.scrollWidth>innerWidth+1) errors.push(['document',document.documentElement.scrollWidth,innerWidth])
+          for (const n of d.querySelectorAll('button,input,textarea')) {
+            if(n.getBoundingClientRect().height<44) errors.push(['height',n.id,n.textContent])
+          }
+          return errors
+        })()`),[],JSON.stringify({zoom,screen}))
       }
     }
     await click(p,review)
