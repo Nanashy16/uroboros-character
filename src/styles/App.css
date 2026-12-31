@@ -89,6 +89,13 @@
   font-weight: 700;
 }
 
+.navigation-button:focus-visible,
+.session-panel button:focus-visible,
+.inventory-action-group button:focus-visible {
+  outline: 2px solid #ffdc84;
+  outline-offset: 2px;
+}
+
 .main-content {
   width: 100%;
   max-width: 1200px;
@@ -402,7 +409,11 @@
   .navigation {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+  }
+
+  /* Dejar visible el foco al tabular por las acciones de conflicto. */
+  .session-panel[role="alert"] button {
+    scroll-margin-bottom: 88px;
   }
 
   .navigation-button {
@@ -901,8 +912,8 @@
 
 .inventory-action-group {
   display: grid;
-  grid-template-columns: repeat(2, 44px);
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(44px, max-content));
+  gap: 8px;
 }
 
 .inventory-action-group span {
@@ -995,6 +1006,7 @@
 
   .inventory-action-group button {
     min-height: 48px;
+    padding-inline: 2px;
   }
 }
 /* Masteries catalog */
@@ -1559,6 +1571,8 @@
 }
 
 .selector-trigger {
+  min-height: 44px;
+  min-width: 44px;
   background: transparent;
   border: none;
   border-bottom: 1px dotted #c7a95a;
