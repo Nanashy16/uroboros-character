@@ -448,3 +448,88 @@ async function evidence(p,label,roles=[]){
   await p('document.documentElement.style.fontSize="";initialFocus.scrollIntoView({block:"nearest"});true')
   await size(p,original)
 }
+
+// El orden esperado es independiente del selector usado por el ciclo del diálogo.
+async function keyboardCycle(p,expected){
+  await focus(p,'#review-title')
+  const controls=await p(`(()=>{
+    const dialog=document.querySelector('.recovery:modal')
+    window.route=[...dialog.querySelectorAll('*')].filter(n=>
+      n.tabIndex>=0 && !n.matches(':disabled') && n.checkVisibility())
+    return route.map(n=>[n.matches('[data-preview]')?'Ficha':n.innerText,n.getBoundingClientRect().top])
+  })()`)
+  assert.deepEqual(controls.map(([label])=>label),expected)
+  const tops=controls.map(([,top])=>top)
+  assert.deepEqual(tops,[...tops].sort((a,b)=>a-b))
+  const indices=expected.map((_,i)=>i)
+  const position=()=>p('route.indexOf(document.activeElement)')
+  for(const [modifier,order] of [[0,[...indices,0]],[8,[...indices.toReversed(),indices.at(-1)]]]){
+    const observed=[]
+    for(const i of order){
+      await key(p,'Tab',9,modifier)
+      observed.push(await position())
+      assert.equal(observed.at(-1),i,JSON.stringify({modifier,order,observed}))
+    }
+  }
+  if(expected.includes('¿Falta algún personaje?')){
+    const help=expected.indexOf('¿Falta algún personaje?')
+    for(let i=expected.length-1;i>help;i--)await key(p,'Tab',9,8)
+    assert.equal(await position(),help)
+    await enter(p)
+    await visible(p,'.recovery details[open]')
+    await enter(p)
+    assert.equal(await p('document.querySelector(".recovery details").open'),false)
+  }
+}
+
+for(const [state,count] of [['vacío',0],['borrador',1],['paginación',11],['consulta',2]]){
+  test('AUD-D-03 · ciclo de teclado · '+state,async t=>{
+    const url=await app(t)
+    await session(profile(t),async tab=>{
+      let p=await tab(url)
+      await click(p,'[data-empty]')
+      await visible(p,review)
+      const {records:[sample]}=deserialize(readFileSync('tests/fixtures/exchange/full.json')).document
+      if(count)await add(p,sample,Array.from({length:count},(_,i)=>['id-'+i,'Gemela']))
+      if(state==='borrador'){
+        const {productionKey}=await import('../src/application/creation/coordinator.ts')
+        await p('sessionStorage.setItem('+JSON.stringify(productionKey)+',"ilegible")')
+      }
+      if(state==='consulta'){
+        await raw(p,'s.put("ausente","activeCharacterId")')
+        p=await tab(url)
+      }
+      await press(p,review)
+      await text(p,'Revisar de nuevo')
+      const tail=[...(count?['¿Falta algún personaje?']:[]),'Revisar de nuevo','Volver']
+      if(state==='consulta'){
+        await keyboardCycle(p,['Ficha','Ficha','Quitar selección no válida',...tail])
+        await press(p,orphan)
+        await p(`const drop=IDBObjectStore.prototype.delete
+          IDBObjectStore.prototype.delete=function(...args){
+            const tx=this.transaction
+            tx.oncomplete=()=>tx.onabort()
+            return drop.apply(this,args)
+          };true`)
+        await press(p,remove)
+        await text(p,'Comprobar estado')
+        await keyboardCycle(p,['Comprobar estado','Volver'])
+        await key(p,'Tab',9)
+        await enter(p)
+        await text(p,'Estado consultado')
+      }
+      if(state==='paginación'){
+        const rows=Array(5).fill('Ficha')
+        for(const [page,labels] of [[0,[...rows,'Siguientes']],[1,[...rows,'Anteriores','Siguientes']],[2,['Ficha','Anteriores']]]){
+          await keyboardCycle(p,[...labels,...tail])
+          if(page===2)break
+          await key(p,'Tab',9,8)
+          await enter(p)
+          await text(p,'Anteriores')
+        }
+      }else await keyboardCycle(p,tail)
+      await escape(p)
+      await focus(p,review)
+    })
+  })
+}

@@ -260,8 +260,11 @@ export default function RecoveryPanel({session, list, leave}: Props) {
       }
       if (e.repeat && ['Enter',' '].includes(e.key)) e.preventDefault()
       if (e.key !== 'Tab') return
-      const buttons = e.currentTarget.querySelectorAll('button')
-      const first = buttons[0], last = buttons[buttons.length-1]
+      // Solo cerrar el ciclo en los extremos. Entre ellos, Tab sigue el orden nativo.
+      const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button, summary'))
+        .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') &&
+          !node.closest('[inert]') && node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
+      const first = controls[0], last = controls.at(-1)
       if (!first || (e.shiftKey ? document.activeElement === first || document.activeElement?.id === 'review-title'
         : document.activeElement === last)) {
         e.preventDefault()
