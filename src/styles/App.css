@@ -391,6 +391,7 @@
 
   .sidebar {
     position: fixed;
+    container-type: inline-size;
 
     z-index: 10;
 
@@ -411,22 +412,30 @@
     grid-template-columns: repeat(4, 1fr);
   }
 
+  /* El umbral en rem también responde al aumento del texto. */
+  @container (width < 12rem) {
+    .navigation {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
   /* Dejar visible el foco al tabular por las acciones de conflicto. */
   .session-panel[role="alert"] button {
-    scroll-margin-bottom: 88px;
+    scroll-margin-bottom: max(88px, 4.5rem);
   }
 
   .navigation-button {
     min-height: 48px;
 
     padding: 8px 4px;
+    overflow-wrap: anywhere;
 
     text-align: center;
     font-size: 0.8rem;
   }
 
   .main-content {
-    padding: 20px 16px 88px;
+    padding: 20px 16px max(88px, 4.5rem);
   }
 
   .character-header {
@@ -799,6 +808,10 @@
 }
 /* Equipment and inventory */
 
+.main-content:has(.inventory-form) {
+  overflow-wrap: anywhere;
+}
+
 .equipment-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -995,12 +1008,13 @@
   }
 
   .inventory-actions {
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 12px;
   }
 
   .inventory-action-group {
-    flex: 1;
+    flex: 1 1 104px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

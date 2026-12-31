@@ -26,6 +26,7 @@ test('T09.C.1 · ficha en producción', async t => {
         const metrics = await p(`(() => {
           const box = n => n.getBoundingClientRect()
           const buttons = [...document.querySelectorAll('.inventory-action-group button')]
+          const nav = [...document.querySelectorAll('nav button')]
           function gap(nodes) {
             const rects = [...nodes].map(box)
             return Math.min(...rects.slice(1).map((b, i) =>
@@ -33,7 +34,9 @@ test('T09.C.1 · ficha en producción', async t => {
           }
           return {
             trigger: box(document.querySelector('.selector-trigger')).height,
-            nav: gap(document.querySelectorAll('nav button')),
+            nav: gap(nav),
+            navFit: nav.every(b => box(b).width >= 44 && box(b).right <= innerWidth &&
+              b.scrollWidth <= b.clientWidth),
             inventory: Math.min(...[...document.querySelectorAll('.inventory-action-group')]
               .map(group => gap(group.querySelectorAll('button')))),
             fit: buttons.length > 0 && buttons.every(b => box(b).width >= 44 &&
@@ -48,7 +51,7 @@ test('T09.C.1 · ficha en producción', async t => {
       for (const m of samples) assert.ok(m.trigger >= 44, JSON.stringify(m))
     })
     await t.test('02 · separación de navegación', () => {
-      for (const m of samples) assert.ok(m.nav >= 8, JSON.stringify(m))
+      for (const m of samples) assert.ok(m.nav >= 8 && m.navFit, JSON.stringify(m))
     })
     await t.test('04 · inventario sin recortes y con separación', () => {
       for (const m of samples) assert.ok(m.inventory >= 8 && m.fit && m.overflow <= 0, JSON.stringify(m))
