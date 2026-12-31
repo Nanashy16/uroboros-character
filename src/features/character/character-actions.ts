@@ -4,6 +4,7 @@ import type { IdentityDraft } from './identity'
 type ResourceUpdate = number | ((current: number) => number)
 
 export type CharacterAction =
+  | { type: 'BUY_POINT'; base: Character; target: import('./purchase').Purchase; accepted: boolean }
   | { type: 'GRANT_XP'; base: Character; destination: import('./experience').Grant }
   | { type: 'EDIT_EXPERIENCE'; base: Character; draft: import('./experience').ExperienceDraft }
   | { type: 'EDIT_ATTRIBUTES'; base: Character; draft: import('./attributes').AttributeDraft; accepted: boolean }

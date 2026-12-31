@@ -10,7 +10,7 @@ export function startExperience(base: Character) {
 
 // Restar las representaciones decimales persistibles evita mostrar residuos binarios.
 // También admite saldos históricos escritos en notación científica.
-function variation(before: number, after: number) {
+export function variation(before: number, after: number) {
   function parts(value: number) {
     const [mantissa, exponent = '0'] = String(value).split('e')
     const [whole, fraction = ''] = mantissa.split('.')

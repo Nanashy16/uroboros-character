@@ -69,8 +69,8 @@ export function prepareAttributes(base: Character, draft: AttributeDraft, accept
         (old.name === name ? name : old.name + ' → ' + name) + ' · ' + delta(old.value, score) :
         'Añadir ' + name + ' (' + score + ')'))
       if ((changed || value !== before.value) && score > 2 * value)
-        warnings.push(label + ' · ' + name + ' supera el doble del atributo (referencia provisional V1.1). Revisa la excepción con el GM.')
-      return old && !changed ? old : { id, name, value: score }
+        warnings.push(label + ' · ' + name + ' supera el doble del atributo (VLatest). Revisa la excepción con el GM.')
+      return old && !changed ? old : { ...old, id, name, value: score }
     })
     // V1 no tiene vínculos estructurados a habilidades. El texto libre no es una referencia.
     before.skills.forEach((s, i) => {
@@ -85,7 +85,7 @@ export function prepareAttributes(base: Character, draft: AttributeDraft, accept
   if (keys.some(k => attributes[k].value !== base.attributes[k].value)) {
     const values = keys.map(k => attributes[k].value)
     if (Math.max(...values) - Math.min(...values) > 5)
-      warnings.push('La diferencia entre atributos supera 5 (referencia provisional V1.1). Revisa la excepción con el GM.')
+      warnings.push('La diferencia entre atributos supera 5 (VLatest). Revisa la excepción con el GM.')
     if (!Object.values(current).every(Number.isFinite))
       errors[keys.find(k => attributes[k].value !== base.attributes[k].value)!] = 'El cálculo excede la precisión disponible. Revisa los atributos.'
     for (const key of statKeys) {

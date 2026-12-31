@@ -9,7 +9,7 @@ export async function geometry(p) {
       assert.deepEqual(await p(`(()=>{
         const d=document.querySelector('dialog'), errors=[], boxes=[]
         if(d.scrollWidth>d.clientWidth+1 || document.documentElement.scrollWidth>innerWidth+1) errors.push('ancho')
-        for(const n of d.querySelectorAll('input,button')) {
+        for(const n of d.querySelectorAll('input,button,select')) {
           const b=n.getBoundingClientRect()
           if(b.width<44 || b.height<44 || !(n.labels?.length || n.innerText)) errors.push(n.outerHTML.slice(0,100))
           if(boxes.some(a=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top)) errors.push('solape')

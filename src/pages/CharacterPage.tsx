@@ -1,5 +1,6 @@
 import { SheetEditor, type Controls } from './SheetEditor'
 import { xp } from '../application/creation/editor'
+import { preparePurchase, type Purchase } from '../features/character/purchase'
 import { award, destinations, prepareGrant, type Grant, counters, prepareExperience, startExperience, type ExperienceDraft } from '../features/character/experience'
 import AttributeCard from '../components/AttributeCard'
 
@@ -9,8 +10,9 @@ import { AttributeEditor, type AttributeCommit } from './AttributeEditor'
 import { keys, labels, stats, statKeys } from '../features/character/attributes'
 import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats'
 
-function CharacterPage({ character, commitAttributes, commitExperience, commitGrant, ...editor }: EditorProps & {
+function CharacterPage({ character, commitAttributes, commitExperience, commitGrant, commitPurchase, ...editor }: EditorProps & {
   commitAttributes: AttributeCommit
+  commitPurchase: (target: Purchase, accepted: boolean) => boolean
   commitGrant: (key: Grant) => boolean
   commitExperience: (draft: ExperienceDraft) => boolean
 }) {
@@ -42,17 +44,21 @@ function CharacterPage({ character, commitAttributes, commitExperience, commitGr
         <dl>{counters.map(key => <div key={key}>
           <dt>{xp[key]}</dt><dd>{character.progression[key]}</dd>
         </div>)}</dl>
-        <p>Referencia provisional (V1.1) · El total indica lo gastado y la disponible es la reserva.
+        <p>El total recoge la XP consolidada. Solo puedes gastar la disponible.
           Ética, mentalidad y estilo tienen reservas propias de hasta 10 XP como regla general (VLatest).</p>
         <SheetEditor<Grant> character={character} ready={editor.ready} commit={commitGrant}
           title="Registrar XP de personalidad" operation="Concesión de XP" first="ethicsXp"
           hint="Elige una acción compatible ya reconocida en mesa. Solo se registra para este personaje."
           start={() => ''} prepare={prepareGrant} render={GrantFields} />
+        <SheetEditor<Purchase> character={character} ready={editor.ready} commit={commitPurchase}
+          title="Gastar XP en mejoras" operation="Comprar un punto" first="purchase"
+          hint="Se descuenta solo de la XP disponible."
+          start={() => null} prepare={preparePurchase} render={PurchaseFields} />
         <SheetEditor character={character} ready={editor.ready} commit={commitExperience}
           title="Corregir experiencia" first="totalXp" start={startExperience} prepare={prepareExperience}
           hint="Escribe los saldos finales. Solo cambian los campos editados. Puedes usar coma o punto."
           render={ExperienceFields} />
-        <p>Otras fuentes y traslado a reserva pendientes de confirmación. El gasto no está habilitado.</p>
+        <p>La consolidación de reservas al terminar la partida es manual.</p>
       </section>
 
       <section className="dashboard-section">
@@ -125,4 +131,29 @@ function GrantFields({ character, draft, setDraft }: Controls<Grant>) {
       {error && <p className="identity-error" id={'reason-' + key}>{error}</p>}
     </div>
   })}</div>
+}
+
+function PurchaseFields({ character, draft, setDraft }: Controls<Purchase>) {
+  const { differences, errors, available } = preparePurchase(character, draft)
+  return <>
+    <label htmlFor="edit-purchase">Mejora · {available} XP disponibles</label>
+    <select id="edit-purchase" value={JSON.stringify(draft)} aria-invalid={!!errors.purchase}
+      aria-describedby="purchase-summary" onChange={event => setDraft(JSON.parse(event.target.value))}>
+      <option value="null">Elige un atributo o habilidad</option>
+      {keys.map(key => {
+        const { value, skills } = character.attributes[key]
+        return <optgroup key={key} label={labels[key]}>
+          <option value={JSON.stringify({ kind: 'attribute', key })}>{labels[key]} · {value}</option>
+          {skills.map((s, index) => <option key={index}
+            value={JSON.stringify({ kind: 'skill', key, index, id: s.id })}>
+            {labels[key]} · {index + 1}. {s.name} · {s.value}
+          </option>)}
+        </optgroup>
+      })}
+    </select>
+    <div role="status" id="purchase-summary">
+      {differences.map((text, i) => <p key={i}>{text}</p>)}
+      {errors.purchase && <p className="identity-error">{errors.purchase}</p>}
+    </div>
+  </>
 }

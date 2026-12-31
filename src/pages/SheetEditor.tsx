@@ -22,6 +22,7 @@ type Props<T> = {
     warnings: string[]
     differences: string[]
     adjustments?: string[]
+    canReview?: boolean
   }
   render: React.ComponentType<Controls<T>>
   commit: (draft: T, accepted: boolean) => boolean
@@ -46,8 +47,8 @@ function Editor<T>({ character, commit, stale, close, title, first, hint, operat
   const [attempted, setAttempted] = useState(false)
   const [rejected, setRejected] = useState(false)
   const [accepted, setAccepted] = useState(false)
-  const { errors, differences, warnings, adjustments = [] } = prepare(character, draft)
-  const dirty = differences.length > 0 || Object.keys(errors).length > 0
+  const { errors, differences, warnings, adjustments = [], canReview = true } = prepare(character, draft)
+  const dirty = canReview && (differences.length > 0 || Object.keys(errors).length > 0)
   const invalid = Object.keys(errors)
   const blocked = stale || rejected
   const focus = (id: string) => requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>('#edit-' + id)?.focus())

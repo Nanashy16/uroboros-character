@@ -616,7 +616,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     const current = generation
     const record = confirmed
     const base = state.character
-    return (action: Extract<CharacterAction, { type: 'GRANT_XP' | 'EDIT_EXPERIENCE' | 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
+    return (action: Extract<CharacterAction, { type: 'BUY_POINT' | 'GRANT_XP' | 'EDIT_EXPERIENCE' | 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
       if (!base || base !== state.character || current !== generation ||
           record !== confirmed || state.status !== 'saved') return false
       dispatch(action)
@@ -652,6 +652,15 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       const base = state.character
       return (draft: import('../features/character/identity').IdentityDraft) =>
         !!base && apply({ type: 'EDIT_IDENTITY', base, draft })
+    },
+    purchaseEditor() {
+      const apply = sheetEditor()
+      const base = state.character
+      const snapshot = JSON.stringify(base)
+      const revision = confirmed?.revision
+      return (target: import('../features/character/purchase').Purchase, accepted = false) =>
+        !!base && revision === confirmed?.revision && snapshot === JSON.stringify(base) &&
+        apply({ type: 'BUY_POINT', base, target, accepted })
     },
     grantEditor() {
       const apply = sheetEditor()

@@ -62,6 +62,16 @@ function App() {
   const [kept, setKept] = useState(false)
   const { character, status, code } = useSyncExternalStore(session.subscribe, session.snapshot)
   const dispatch = session.forCurrentCharacter()
+  const purchase = session.purchaseEditor()
+  const [purchaseId, setPurchaseId] = useState<string>()
+  const purchaseAlert = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (purchaseId && (status === 'error' || status === 'conflict')) {
+      purchaseAlert.current?.focus()
+      purchaseAlert.current?.scrollIntoView({ block: 'center' })
+    }
+  }, [status, purchaseId])
+  if (purchaseId && (status === 'saved' || character?.id !== purchaseId)) setPurchaseId(undefined)
   useEffect(() => {
     const lifecycle = generation
     const mount = ++lifecycle.current
@@ -255,6 +265,10 @@ function App() {
         close={close} />))}
       {blocked && <div role="alert" className="session-panel">
         {flow.notice?.alert && <p>{flow.notice.text}</p>}
+        {purchaseId === character.id && status !== 'loading' && <p tabIndex={-1} ref={purchaseAlert}>
+          No se ha podido confirmar la compra. La ficha muestra los cambios locales.
+          {status === 'error' && ' Al reintentar se comprobará primero la versión guardada.'}
+        </p>}
         {status === 'loading' ? 'Recuperando la selección…' : code && errors[code]} Edición pausada. {retry} {reviewError}
         {status === 'conflict' && <>
           <button onClick={() => setKept(true)}>Mantener cambios locales en pantalla</button>
@@ -343,7 +357,12 @@ function App() {
               <button data-sheet-export onClick={() => setFiles('sheet')}>Exportar personaje</button>
               <CharacterPage character={character} ready={status === 'saved'}
                 commit={session.identityEditor()} commitAttributes={session.attributeEditor()}
-                commitExperience={session.experienceEditor()} commitGrant={session.grantEditor()} />
+                commitExperience={session.experienceEditor()} commitGrant={session.grantEditor()}
+                commitPurchase={(target, accepted) => {
+                  if (!purchase(target, accepted)) return false
+                  setPurchaseId(character.id)
+                  return true
+                }} />
             </>
           )}
 
