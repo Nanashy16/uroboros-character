@@ -1701,3 +1701,39 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 .resource-controls button { padding-inline: 4px; overflow-wrap: anywhere; }
+
+.stock, .stock dialog { overflow-wrap: anywhere; min-width: 0; }
+.stock :is(input, select, button, label) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  scroll-margin-block: 10px max(90px, 5rem);
+}
+.stock :focus-visible { outline: 2px solid #ffdc84; outline-offset: 2px; }
+.stock .inventory-action-group {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+  gap: 12px;
+}
+.stock .inventory-action-group button { width: auto; white-space: normal; }
+.stock .inventory-action-group button:last-child { color: #ffb6aa; border-color: #b76962; }
+.stock dialog {
+  width: min(28rem, 92vw);
+  max-height: 90dvh;
+  padding: 18px;
+  color: #eee;
+  background: #191919;
+  border: 1px solid #c7a95a;
+  border-radius: 14px;
+}
+.stock dialog::backdrop { background: #000b; }
+.stock dialog button {
+  min-height: 48px;
+  background: #333;
+  color: white;
+  border: 1px solid #888;
+  border-radius: 8px;
+}
+.stock dialog button[type=submit]:enabled { background: #e0c378; color: #151515; }
+.stock dialog button:disabled { color: #bbb; }
+.stock :is(input, select), .stock .inventory-action-group button { border-color: #888; }
+.stock .inventory-action-group button:last-child { border-color: #e28d80; }

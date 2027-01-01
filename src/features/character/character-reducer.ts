@@ -1,3 +1,4 @@
+import { prepareInventory } from './inventory.ts'
 import { preparePurchase } from './purchase.ts'
 import { prepareExperience, prepareGrant } from './experience.ts'
 import { prepareAttributes } from './attributes.ts'
@@ -7,7 +8,7 @@ import { calculateCharacterStats } from '../../domain/uroboros/rules/character-s
 import type { CharacterAction } from './character-actions'
 
 export function characterReducer(state: Character, action: CharacterAction): Character {
-  const { resources, inventory, equipment } = state
+  const { resources, equipment } = state
 
   switch (action.type) {
     case 'BUY_POINT':
@@ -44,36 +45,20 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
       }
     }
 
-    case 'ADD_INVENTORY_ITEM': {
-      const { id, category, quantity } = action
-      const name = action.name.trim()
-      if (
-        !id.trim() || !name || !category.trim() ||
-        !Number.isSafeInteger(quantity) || quantity < 1 ||
-        inventory.some(item => item.id === id)
-      ) return state
+    case 'INVENTORY':
+      return action.base === state ? prepareInventory(state, action.move, action.confirmed).candidate : state
 
-      const item = { id, name, category, quantity, equippedQuantity: 0 }
-      return { ...state, inventory: [...inventory, item] }
-    }
+    case 'ADD_INVENTORY_ITEM':
+      return prepareInventory(state, { ...action, kind: 'Añadir', name: action.name.trim() }).candidate
 
     case 'CHANGE_ITEM_QUANTITY':
     case 'CHANGE_EQUIPPED_QUANTITY': {
-      const index = inventory.findIndex(item => item.id === action.id)
-      if (index < 0 || !Number.isSafeInteger(action.amount)) return state
-      const item = inventory[index]
-      const changingTotal = action.type === 'CHANGE_ITEM_QUANTITY'
-      const quantity = changingTotal ? item.quantity + action.amount : item.quantity
-      if (!Number.isSafeInteger(quantity)) return state
-      if (quantity <= 0) {
-        return { ...state, inventory: inventory.filter((_, i) => i !== index) }
-      }
-
-      const requested = item.equippedQuantity + (changingTotal ? 0 : action.amount)
-      const equippedQuantity = Math.max(0, Math.min(quantity, requested))
-      const next = inventory.slice()
-      next[index] = { ...item, quantity, equippedQuantity }
-      return { ...state, inventory: next }
+      if (!Number.isSafeInteger(action.amount)) return state
+      const positive = action.amount > 0
+      const kind = action.type === 'CHANGE_ITEM_QUANTITY'
+        ? positive ? 'Incrementar' : 'Retirar'
+        : positive ? 'Equipar' : 'Liberar'
+      return prepareInventory(state, { kind, id: action.id, amount: Math.abs(action.amount) }).candidate
     }
 
     case 'CHANGE_ARMOR_DURABILITY': {

@@ -85,7 +85,7 @@ test('T09.C.1 · ficha en producción', async t => {
         await visible(equipment, '.inventory-action-group button')
         await equipment('document.documentElement.style.fontSize="' + zoom + '%"')
         await size(equipment, [320, 568])
-        const controls = '.equipment-controls button, .inventory-action-group button'
+        const controls = '.equipment-controls button, .stock input, .stock select, .stock button'
         const count = await equipment(`document.querySelectorAll('${controls}').length`)
         assert.ok(count >= 16)
         // Selector y cuatro destinos de navegación antes de las acciones.
