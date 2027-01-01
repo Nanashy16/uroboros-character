@@ -112,7 +112,7 @@ test('Producción · selector, teclado, seis tamaños, A-B-A y reinicio', {timeo
     assert.deepEqual(after.filter(r=>r.character.id!==id),before.filter(r=>r.character.id!==id))
     const a=after.find(r=>r.character.id===id)
     assert.equal(a.revision,2)
-    assert.equal(a.character.resources.health.current,30)
+    assert.equal(a.character.resources.health.current,34)
     await p(open)
     await wait(p,ready)
     await pick(name)

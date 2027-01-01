@@ -47,7 +47,7 @@ type AppPage =
 function App() {
   const [session] = useState(() => createSession(
     accept => loadSession(accept ? () => ({ ...structuredClone(wololo), id: crypto.randomUUID() }) : undefined),
-    saveSession,
+    (candidate, revision, base) => saveSession(candidate, revision, undefined, base),
   ))
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -347,6 +347,8 @@ function App() {
         <main key={character.id} className="main-content" inert={blocked}>
           {currentPage === 'play' && (
             <PlayPage
+              ready={status === 'saved'}
+              editor={session.resourceEditor}
               character={character}
               dispatch={dispatch}
             />

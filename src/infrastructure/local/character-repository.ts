@@ -213,7 +213,7 @@ export function loadSession(seed?: () => CharacterRecord['character'], name = 'u
 // Comprobar la selección dentro de la misma transacción evita que otra
 // pestaña la cambie entre la comprobación y la escritura.
 export function saveSession(character: CharacterRecord['character'], expected: number,
-  name = 'uroboros-character') {
+  name = 'uroboros-character', base?: CharacterRecord['character']) {
   const snapshot = structuredClone(character)
   const id = snapshot.id
   return run<CharacterRecord>(name, both, 'readwrite', s => readSelection(s, active => {
@@ -221,7 +221,7 @@ export function saveSession(character: CharacterRecord['character'], expected: n
     lookup(s, id, old => {
       if (!old || old.deletedAt !== null || old.character.id !== id)
         return s.fail({ code: 'INVALID_STATE', id })
-      if (old.revision !== expected)
+      if (old.revision !== expected || (base && !equivalent(old.character, base)))
         return s.fail({ code: 'REVISION_CONFLICT', id, expected, actual: old.revision })
       write(s, { ...old, character: snapshot, revision: expected + 1, updatedAt: new Date().toISOString() })
     })
