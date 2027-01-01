@@ -50,7 +50,11 @@ for (const name of ['character', 'collection', 'full']) {
 
 test('021 | agotamiento real y recursos consumidos', () => {
   const doc = example()
-  doc.records[0].character = characterReducer(character(doc), { type: 'CHANGE_ITEM_QUANTITY', id: 'i1', amount: -2 })
+  const base = character(doc)
+  assert.equal(characterReducer(base, { type: 'CHANGE_ITEM_QUANTITY', id: 'i1', amount: -2 }), base)
+  doc.records[0].character = characterReducer(base, {
+    type: 'INVENTORY', base, confirmed: true, move: { kind: 'Retirar', id: 'i1', amount: 2 },
+  })
   assert.deepEqual(character(doc).inventory, [])
   character(doc).resources.health.current = 0
   character(doc).resources.mana.current = 99
@@ -287,14 +291,19 @@ test('INC-T07A-01 · conserva cero, enteros y decimales positivos sin máximo a�
   roundTrip(doc)
 })
 
-test('OBS-T07A-01 · conserva la fila 0/0 hasta que el reducer procesa la cantidad', () => {
+test('OBS-T07A-01 · conserva la fila 0/0 hasta su eliminación confirmada', () => {
   const doc = example()
   const c = character(doc)
   c.inventory[0].quantity = 0
   assert.equal(c.inventory[0].equippedQuantity, 0)
   const copy = character(roundTrip(doc).document)
   assert.deepEqual(copy.inventory, c.inventory)
-  const next = characterReducer(copy, { type: 'CHANGE_ITEM_QUANTITY', id: 'i1', amount: -1 })
+  assert.equal(characterReducer(copy, { type: 'CHANGE_ITEM_QUANTITY', id: 'i1', amount: -1 }), copy)
+  const next = characterReducer(copy, {
+    type: 'INVENTORY', base: copy, confirmed: true, move: { kind: 'Eliminar', id: 'i1' },
+  })
   assert.deepEqual(next.inventory, [])
   assert.deepEqual(copy.inventory, c.inventory)
+  doc.records[0].character = next
+  roundTrip(doc)
 })
