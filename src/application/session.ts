@@ -1,3 +1,5 @@
+import { previewResource, type CommitResource } from '../features/character/resources.ts'
+import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats.ts'
 import { selectionManager, type SelectionPort } from './recovery/selection.ts'
 import { createRescue, stop, type RescuePort } from './recovery/rescue.ts'
 import { createImporter } from './exchange/coordinator.ts'
@@ -23,13 +25,13 @@ type State = {
   character?: Character
   code?: Code
 }
-type Mode = 'verifyXp' | 'start' | 'accept' | 'resume' | 'reload'
+type Mode = 'verifyCandidate' | 'start' | 'accept' | 'resume' | 'reload'
 
 // El reducer mantiene el orden de las propiedades del registro validado.
 const same = (a?: Character, b?: Character) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 export function createSession(load: (accept: boolean) => Promise<CharacterRecord | null | 'new'>,
-  save: (character: Character, revision: number) => Promise<CharacterRecord>) {
+  save: (character: Character, revision: number, base?: Character) => Promise<CharacterRecord>) {
   let state: State = { status: 'loading' }
   let confirmed: CharacterRecord | undefined
   let orphan: string | undefined
@@ -89,7 +91,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         if (!result || result === 'new') return fail({code:'NOT_FOUND'}, mode)
         if (result.character.id !== confirmed.character.id || result.deletedAt != null)
           return fail({code:'INVALID_STATE'}, mode)
-        if (mode === 'verifyXp') {
+        if (mode === 'verifyCandidate') {
           // Una respuesta perdida puede ocultar una escritura ya confirmada.
           if (result.revision === confirmed.revision + 1 && equivalent(result.character, state.character)) {
             confirmed = result
@@ -157,7 +159,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     sending = current
     publish('saving')
     try {
-      const result = await save(current, confirmed.revision)
+      const result = await save(current, confirmed.revision, confirmed.character)
       if (operation !== token) return
       operation = 0
       sending = undefined
@@ -198,7 +200,8 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     if (locked || closed || state.code !== 'STORAGE_ERROR' || operation) return
     if (retryMode === 'recover' || retryMode === 'discard') return recover(retryMode === 'discard')
     if (retryMode !== 'save') return read(retryMode)
-    if (confirmed && state.character?.progression !== confirmed.character.progression) return read('verifyXp')
+    if (confirmed && (state.character?.progression !== confirmed.character.progression ||
+        state.character?.resources !== confirmed.character.resources)) return read('verifyCandidate')
     publish(changed() ? 'pending' : 'saved')
     return flush()
   }
@@ -652,6 +655,24 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
       const base = state.character
       return (draft: import('../features/character/identity').IdentityDraft) =>
         !!base && apply({ type: 'EDIT_IDENTITY', base, draft })
+    },
+    resourceEditor(key: 'health' | 'mana'): CommitResource {
+      const record = confirmed
+      const epoch = generation
+      const base = state.character
+      const snapshot = JSON.stringify(base)
+      const revision = record?.revision
+      return (mode, input) => {
+        if (!base || !record || base !== state.character || state.status !== 'saved' ||
+            epoch !== generation || record !== confirmed || revision !== record.revision ||
+            snapshot !== JSON.stringify(base)) return false
+        const stats = calculateCharacterStats(base)
+        const maximum = key === 'health' ? stats.maxHealth : stats.maxMana
+        const { result } = previewResource(base.resources[key].current, maximum, mode, input)
+        if (result === undefined || result === base.resources[key].current) return false
+        dispatch({ type: key === 'health' ? 'SET_HEALTH' : 'SET_MANA', value: result })
+        return state.character !== base
+      }
     },
     purchaseEditor() {
       const apply = sheetEditor()

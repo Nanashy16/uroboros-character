@@ -1,3 +1,4 @@
+import CombatDetail from '../components/CombatDetail'
 import { SheetEditor, type Controls } from './SheetEditor'
 import { xp } from '../application/creation/editor'
 import { preparePurchase, type Purchase } from '../features/character/purchase'
@@ -70,6 +71,7 @@ function CharacterPage({ character, commitAttributes, commitExperience, commitGr
         <div className="sheet-stats">
           {statKeys.map(key => <span key={key}>{stats[key]} <strong>{values[key]}</strong></span>)}
         </div>
+        <CombatDetail character={character} stats={values} />
         <div className="attributes-grid">
           {keys.map(key => <AttributeCard key={key} name={labels[key]} attribute={character.attributes[key]} />)}
         </div>

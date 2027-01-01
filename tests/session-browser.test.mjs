@@ -64,7 +64,7 @@ test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeou
     await a(click+"; window.dispatchEvent(new Event('pagehide')); Promise.resolve().then(()=>until('Guardado'))")
     expected = await a(read)
     assert.equal(expected[1][0].revision,2)
-    assert.equal(expected[1][0].character.resources.health.current,30)
+    assert.equal(expected[1][0].character.resources.health.current,34)
     await b(click+"; until('Conflicto de sesión')")
     assert.deepEqual(await b(read),expected)
     await dimensions(b,'.app-title,.character-name,.session-panel button,nav button')
@@ -99,7 +99,7 @@ test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeou
     await nav(0)
     expected=await b(read)
     const c=expected[1][0].character
-    assert.equal(c.resources.mana.current,8)
+    assert.equal(c.resources.mana.current,12)
     assert.equal(c.equipment.armor[0].durability,wololo.equipment.armor[0].durability+1)
     await b(`import('/src/infrastructure/local/character-repository.ts').then(async m=>{
       const repo=m.createIndexedDbCharacterRepository()
@@ -115,12 +115,12 @@ test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeou
     expected=await b(read)
     await b.command('Page.reload')
     await new Promise(r=>setTimeout(r,1000))
-    assert.equal(await b(`!!document.querySelector('[aria-label^="Maná: 8 "]')`),true)
+    assert.equal(await b(`!!document.querySelector('[aria-label^="Maná: 12 "]')`),true)
   },bin)
   await session(dir,async tab=>{
     const page = await ready(tab)
     assert.deepEqual(await page(read),expected)
-    assert.equal(await page(`!!document.querySelector('[aria-label^="Vida: 30 "]')`),true)
+    assert.equal(await page(`!!document.querySelector('[aria-label^="Vida: 34 "]')`),true)
     assert.equal(await page(`document.querySelectorAll('nav button').length`),4)
     assert.equal(await page(`import('/src/infrastructure/local/character-repository.ts').then(async m=>{
       const seed=()=>({id:'invalido'})

@@ -633,7 +633,7 @@
   margin-top: 18px;
 
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: minmax(44px, 1fr) minmax(44px, 1fr) minmax(76px, 2fr);
   gap: 8px;
 }
 
@@ -1648,3 +1648,56 @@
 .selector .create-entry {background:#e5cb8e;color:#17150f;font-weight:600}
 .created-notice {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;overflow-wrap:anywhere;background:#172b20;color:#bfefca;padding:.8rem}
 .created-notice button {padding:.6rem;min-height:44px;border-radius:.5rem;cursor:pointer}
+
+.resource-card, .resource-value, .combat-detail, .resource-dialog {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resource-value { flex-wrap: wrap; }
+.combat-detail { margin-block: 1rem; line-height: 1.6; }
+.combat-detail summary { color: #efd38a; cursor: pointer; min-height: 44px; padding-block: 10px; }
+.resource-dialog {
+  margin: auto;
+  width: min(26rem, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 18px;
+  color: #fafafa;
+  background: #191919;
+  border: 1px solid #c7a95a;
+  border-radius: 14px;
+}
+.resource-dialog::backdrop { background: #000a; }
+.resource-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.resource-dialog :is(input, select, button) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px;
+  border-radius: 8px;
+  font: inherit;
+  background: #292929;
+  color: white;
+}
+.resource-dialog button[type=submit]:enabled { background: #e6c46f; color: #121212; }
+.resource-card :is(input, select, button) { border: 1px solid #929292; }
+.resource-card :is(:disabled, [aria-disabled=true]) { opacity: .65; }
+.resource-card :focus-visible, .combat-detail summary:focus-visible { outline: 3px solid #ffe297; outline-offset: 2px; }
+.resource-sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+/* Jugar conserva la barra lateral en tableta incluso con texto ampliado. */
+.main-content:has(.resource-grid .resource-card) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.character-header, .character-summary, .weapon-header, .weapon-data {
+  flex-wrap: wrap;
+}
+.character-header > *, .character-summary > *, .weapon-card, .weapon-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.weapons-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.resource-controls button { padding-inline: 4px; overflow-wrap: anywhere; }

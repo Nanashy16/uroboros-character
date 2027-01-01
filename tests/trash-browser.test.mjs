@@ -113,7 +113,7 @@ test('C · integración de desarrollo con StrictMode',{timeout:150000},async t=>
     await visible(p,'[data-see]')
     const {rows:[r]}=await raw(p)
     assert.equal(r.revision,3)
-    assert.equal(r.character.resources.health.current,30)
+    assert.equal(r.character.resources.health.current,34)
   })
   await scenario('C030–031 · error de guardado y conservación local',async(p,a)=>{
     await p('window.failSave=true;'+edit+';document.querySelector(".selector-trigger").click()')
@@ -125,7 +125,7 @@ test('C · integración de desarrollo con StrictMode',{timeout:150000},async t=>
     await p('window.failSave=false')
     await click(p,'.session-panel button')
     await text(p,'Guardado')
-    assert.equal((await raw(p)).rows[0].character.resources.health.current,30)
+    assert.equal((await raw(p)).rows[0].character.resources.health.current,34)
   })
 
   await scenario('C072 C084 C088 · rechazo real al cambiar la selección',async(p,a,tab)=>{

@@ -313,7 +313,7 @@ test('Auditoría C',{timeout:200000},async t=>{
     await msg(p,'Conflicto de sesión')
     await p('[...document.querySelectorAll("button")].find(b=>b.innerText.includes("Mantener cambios")).click()')
     await msg(p,'Vista local conservada')
-    await visible(p,'[aria-label^="Vida: 30 "]')
+    await visible(p,'[aria-label^="Vida: 34 "]')
     await counts(p,'prepare',[],0)
     assert.deepEqual(await raw(p),before)
   })

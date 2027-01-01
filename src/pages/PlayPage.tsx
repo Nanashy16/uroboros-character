@@ -1,3 +1,5 @@
+import CombatDetail from '../components/CombatDetail'
+import type { CommitResource } from '../features/character/resources'
 import type { Dispatch } from 'react'
 import type { CharacterAction } from '../features/character/character-actions'
 import ResourceCard from '../components/ResourceCard'
@@ -9,13 +11,15 @@ import type { Character } from '../domain/uroboros/character'
 import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats'
 
 interface PlayPageProps {
+  ready: boolean
+  editor: (key: 'health' | 'mana') => CommitResource
   character: Character
   dispatch: Dispatch<CharacterAction>
 }
 
 function PlayPage({
   character,
-  dispatch,
+  dispatch, ready, editor,
 }: PlayPageProps) {
   const stats = calculateCharacterStats(character)
 
@@ -68,6 +72,8 @@ function PlayPage({
         <div className="resource-grid">
           <ResourceCard
             title="Vida"
+            ready={ready}
+            commit={editor('health')}
             current={character.resources.health.current}
             maximum={stats.maxHealth}
             icon="♥"
@@ -79,6 +85,8 @@ function PlayPage({
 
           <ResourceCard
             title="Maná"
+            ready={ready}
+            commit={editor('mana')}
             current={character.resources.mana.current}
             maximum={stats.maxMana}
             icon="◆"
@@ -103,6 +111,7 @@ function PlayPage({
             character.combat.physicalProtection
           }
         />
+        <CombatDetail character={character} stats={stats} />
       </section>
 
       <section className="dashboard-section">
