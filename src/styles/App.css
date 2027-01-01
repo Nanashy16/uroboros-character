@@ -1684,3 +1684,20 @@
 .resource-card :is(:disabled, [aria-disabled=true]) { opacity: .65; }
 .resource-card :focus-visible, .combat-detail summary:focus-visible { outline: 3px solid #ffe297; outline-offset: 2px; }
 .resource-sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+/* Jugar conserva la barra lateral en tableta incluso con texto ampliado. */
+.main-content:has(.resource-grid .resource-card) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.character-header, .character-summary, .weapon-header, .weapon-data {
+  flex-wrap: wrap;
+}
+.character-header > *, .character-summary > *, .weapon-card, .weapon-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.weapons-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.resource-controls button { padding-inline: 4px; overflow-wrap: anywhere; }
