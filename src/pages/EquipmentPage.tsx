@@ -1,3 +1,5 @@
+import type { Dispatch } from 'react'
+import type { CharacterAction } from '../features/character/character-actions'
 import { WeaponDetails } from '../components/WeaponCard'
 import Conversion, { type BeginConversion } from './Conversion'
 import { equipmentView, twoHands } from '../domain/uroboros/objects'
@@ -13,12 +15,12 @@ interface EquipmentPageProps {
   ready: boolean
   editor: () => InventoryCommit
   character: Character
-
+  dispatch: Dispatch<CharacterAction>
 }
 
 function EquipmentPage({
   character,
-  ready, editor, conversion,
+  dispatch, ready, editor, conversion,
 }: EquipmentPageProps) {
   const equipment = equipmentView(character)
   return (
@@ -94,7 +96,7 @@ function EquipmentPage({
         </div>
       </section>
 
-      <Defenses character={character} ready={ready} editor={editor}/>
+      <Defenses dispatch={dispatch} character={character} ready={ready} editor={editor}/>
       <Inventory character={character} ready={ready} editor={editor} />
       {!('assignments' in character.equipment) && <Conversion base={character} ready={ready} begin={conversion}/>}
     </>

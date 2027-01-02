@@ -1,3 +1,5 @@
+import type { Dispatch } from 'react'
+import type { CharacterAction } from '../features/character/character-actions'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isV2, type Character } from '../domain/uroboros/character'
 import type { Armor, Instance } from '../domain/uroboros/equipment'
@@ -11,8 +13,8 @@ type Draft = Piece & {base:Character, apply:InventoryCommit, place:boolean, targ
   current:string, details:string[], name:string, tier:string}
 const number = (v:string) => /^\d+(?:[.,]\d+)?$/.test(v) ? Number(v.replace(',','.')) : NaN
 
-export default function Defenses({character,ready,editor}:{
-  character:Character,ready:boolean,editor:()=>InventoryCommit
+export default function Defenses({character,ready,editor,dispatch}:{
+  character:Character,ready:boolean,editor:()=>InventoryCommit,dispatch:Dispatch<CharacterAction>
 }) {
   const [draft,set]=useState<Draft>()
   const [notice,say]=useState('')
@@ -73,8 +75,11 @@ export default function Defenses({character,ready,editor}:{
           <p className="durability-value">Durabilidad: {armor.durability} / {details[1] || 'máximo desconocido'} · {status(armor.durability,details)}</p>
           <div className="equipment-controls">{[-5,-1,1,5].map(delta=>
             <button key={delta} aria-label={(delta<0?'Desgastar ':'Reparar ')+Math.abs(delta)+' · '+id}
-              aria-disabled={!ready} onClick={e=>{
-                if (ready && e.detail<2 && (delta>0 || armor.durability>0)) send({kind:'Durabilidad',id,current:Math.max(0,armor.durability+delta)})
+              aria-disabled={!!unit && !ready} onClick={e=>{
+                if (e.detail>=2 || (delta<0 && armor.durability===0)) return
+                const adjustment={kind:'Durabilidad' as const,id,current:Math.max(0,armor.durability+delta)}
+                if (!unit) dispatch({type:'INVENTORY',base:character,move:adjustment,confirmed:true})
+                else if (ready) send(adjustment)
               }}>{delta>0?'+':''}{delta}</button>)}</div>
         </>}
         <div className="defense-actions">
