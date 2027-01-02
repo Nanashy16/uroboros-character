@@ -1703,7 +1703,7 @@
 .resource-controls button { padding-inline: 4px; overflow-wrap: anywhere; }
 
 .stock, .stock dialog { overflow-wrap: anywhere; min-width: 0; }
-.stock :is(input, select, button, label) {
+.stock :is(input, select, button, label, summary) {
   min-width: 0;
   max-width: 100%;
   font: inherit;
@@ -1748,3 +1748,23 @@
 }
 .stock input[type=checkbox] { width: 44px; }
 .stock dialog ul { padding-inline-start: 1em; }
+.equipment-card, .weapon-card, .stock textarea {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.stock summary { padding-block: 12px; cursor: pointer; color: #ffdc84; }
+.stock dialog [role=alert] { padding: 12px; border-left: 3px solid #ffdc84; background: #30291e; }
+.weapon-reference {
+  background: #22201c;
+  border: 1px solid #8e7849;
+  border-radius: 10px;
+  padding-inline: 12px;
+  min-width: 0;
+}
+.weapon-reference .inventory-form { padding-block: 10px 18px; gap: 12px; }
+.weapon-reference table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.weapon-reference :is(th,td) { text-align: left; padding: 8px 3px; border-bottom: 1px solid #72644c; }
+.weapon-reference th:first-child { width: 20%; }
+.weapon-reference caption { padding: 10px 0; }
+.weapon-reference .selected-tier { color: #ffdc84; background: #423722; }

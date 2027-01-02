@@ -211,6 +211,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     if (retryMode !== 'save') return read(retryMode)
     if (confirmed && (state.character?.progression !== confirmed.character.progression ||
         state.character?.inventory !== confirmed.character.inventory ||
+        (state.character && "assignments" in state.character.equipment && state.character.equipment !== confirmed.character.equipment) ||
         state.character?.resources !== confirmed.character.resources)) return read('verifyCandidate')
     publish(changed() ? 'pending' : 'saved')
     return flush()
