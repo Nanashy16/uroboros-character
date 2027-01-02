@@ -1703,7 +1703,7 @@
 .resource-controls button { padding-inline: 4px; overflow-wrap: anywhere; }
 
 .stock, .stock dialog { overflow-wrap: anywhere; min-width: 0; }
-.stock :is(input, select, button, label) {
+.stock :is(input, select, button, label, summary) {
   min-width: 0;
   max-width: 100%;
   font: inherit;
