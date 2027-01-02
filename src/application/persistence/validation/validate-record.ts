@@ -1,6 +1,6 @@
-import { CHARACTER_SCHEMA_VERSION, type CharacterRecordV1 } from '../character-record.ts'
+import { type CharacterRecord } from '../character-record.ts'
 import { check, object, validate } from './validation-helpers.ts'
-import { characterSchema } from './validate-character.ts'
+import { characterSchema, characterV2Schema } from './validate-character.ts'
 
 // La comparación de ida y vuelta detecta fechas normalizadas como el 30 de febrero.
 function isUtc(value: unknown): boolean {
@@ -11,10 +11,10 @@ function isUtc(value: unknown): boolean {
 }
 
 const timestamp = check<string>(isUtc, 'INVALID_TIMESTAMP', 'Se esperaba una fecha ISO 8601 UTC.')
-const record = object<CharacterRecordV1>({
-  schemaVersion: check<typeof CHARACTER_SCHEMA_VERSION>(v => v === CHARACTER_SCHEMA_VERSION,
+const record = (version: 1 | 2) => object<CharacterRecord>({
+  schemaVersion: check<1 | 2>(v => v === version,
     'UNSUPPORTED_SCHEMA_VERSION', 'Versión de esquema no admitida.'),
-  character: characterSchema,
+  character: version === 1 ? characterSchema : characterV2Schema,
   createdAt: timestamp,
   updatedAt: timestamp,
   revision: check<number>(v => typeof v === 'number' && Number.isSafeInteger(v) && v > 0,
@@ -24,5 +24,6 @@ const record = object<CharacterRecordV1>({
 })
 
 export function validateCharacterRecord(input: unknown) {
-  return validate(input, record)
+  const version = input && Object.getOwnPropertyDescriptor(input,'schemaVersion')?.value
+  return validate(input, record(version === 2 ? 2 : 1))
 }

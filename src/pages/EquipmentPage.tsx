@@ -1,3 +1,5 @@
+import Conversion, { type BeginConversion } from './Conversion'
+import { equipmentView, twoHands } from '../domain/uroboros/objects'
 import type { Dispatch } from 'react'
 import type { CharacterAction } from '../features/character/character-actions'
 import Inventory from './Inventory'
@@ -6,6 +8,7 @@ import type { InventoryCommit } from '../features/character/inventory'
 import type { Character } from '../domain/uroboros/character'
 
 interface EquipmentPageProps {
+  conversion: BeginConversion
   ready: boolean
   editor: () => InventoryCommit
   character: Character
@@ -14,9 +17,10 @@ interface EquipmentPageProps {
 
 function EquipmentPage({
   character,
-  dispatch, ready, editor,
+  dispatch, ready, editor, conversion,
 }: EquipmentPageProps) {
-  const { equipment: { armor } } = character
+  const equipment = equipmentView(character)
+  const { armor } = equipment
   function changeDurability(id: string, amount: number) {
     dispatch({ type: 'CHANGE_ARMOR_DURABILITY', id, amount })
   }
@@ -46,19 +50,19 @@ function EquipmentPage({
           <article className="equipment-card">
             <h3>Arma principal</h3>
 
-            {character.equipment.mainHand ? (
+            {equipment.mainHand ? (
               <>
                 <strong>
-                  {character.equipment.mainHand.name}
-                  {' '}T{character.equipment.mainHand.tier}
+                  {equipment.mainHand.name}
+                  {' '}T{equipment.mainHand.tier}
                 </strong>
 
                 <p>
-                  Impacto: {character.equipment.mainHand.impact}
+                  Impacto: {equipment.mainHand.impact}
                 </p>
 
                 <p>
-                  Daño: {character.equipment.mainHand.damage}
+                  Daño: {equipment.mainHand.damage}
                 </p>
               </>
             ) : (
@@ -69,19 +73,19 @@ function EquipmentPage({
           <article className="equipment-card">
             <h3>Arma secundaria</h3>
 
-            {character.equipment.secondaryHand ? (
+            {twoHands(character) ? <p>Ocupada por el arma principal a dos manos.</p> : equipment.secondaryHand ? (
               <>
                 <strong>
-                  {character.equipment.secondaryHand.name}
-                  {' '}T{character.equipment.secondaryHand.tier}
+                  {equipment.secondaryHand.name}
+                  {' '}T{equipment.secondaryHand.tier}
                 </strong>
 
                 <p>
-                  Impacto: {character.equipment.secondaryHand.impact}
+                  Impacto: {equipment.secondaryHand.impact}
                 </p>
 
                 <p>
-                  Daño: {character.equipment.secondaryHand.damage}
+                  Daño: {equipment.secondaryHand.damage}
                 </p>
               </>
             ) : (
@@ -153,6 +157,7 @@ function EquipmentPage({
       </section>
 
       <Inventory character={character} ready={ready} editor={editor} />
+      {!('assignments' in character.equipment) && <Conversion base={character} ready={ready} begin={conversion}/>}
     </>
   )
 }

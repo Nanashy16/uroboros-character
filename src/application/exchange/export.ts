@@ -1,7 +1,7 @@
 import type { CharacterRecord } from '../persistence/character-record'
 import { ordered } from '../selection.ts'
 import type { ExportIntent, ExportPort, Reference } from './port'
-import { ExchangeError, limits, type ExchangeV1 } from './format.ts'
+import { ExchangeError, limits, type Exchange } from './format.ts'
 import { serialize } from './codec.ts'
 
 const problems = {
@@ -79,7 +79,7 @@ export function checkCut(cut: Cut, revisions: Map<string, number>, source?: Char
     if (id === source?.character.id && row !== cut.active &&
         !matches(row, source)) stale()
   }
-  return ordered(cut.records, source?.character.id) as ExchangeV1['records']
+  return ordered(cut.records, source?.character.id) as Exchange['records']
 }
 
 const verified = new WeakSet<object>()
@@ -87,10 +87,10 @@ const verified = new WeakSet<object>()
 export function isVerified(value: VerifiedExport) { return verified.has(value) }
 
 // Los bytes verificados permanecen privados. Cada lector obtiene su propia copia.
-function verify(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date, lifetime: AbortSignal, purpose: 'export' | 'recovery') {
+function verify(kind: Exchange['kind'], records: Exchange['records'], clock: () => Date, lifetime: AbortSignal, purpose: 'export' | 'recovery') {
   const exportedAt = clock().toISOString()
   const bytes = serialize({
-    format: 'uroboros', app: 'uroboros-character', formatVersion: 1, kind, exportedAt, records,
+    format: 'uroboros', app: 'uroboros-character', formatVersion: records.some(r => r.schemaVersion === 2) ? 2 : 1, kind, exportedAt, records,
   }, purpose)
   const copy = Object.freeze({
     status: 'verified' as const, lifetime, exportedAt, kind, size: bytes.length,
@@ -104,7 +104,7 @@ function verify(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock:
 
 export type VerifiedExport = ReturnType<typeof verify>
 
-export function verifySnapshot(kind: ExchangeV1['kind'], records: ExchangeV1['records'], clock: () => Date,
+export function verifySnapshot(kind: Exchange['kind'], records: Exchange['records'], clock: () => Date,
   lifetime: AbortSignal, purpose: 'export' | 'recovery' = 'export') {
   try { return verify(kind, records, clock, lifetime, purpose) }
   catch (error) {

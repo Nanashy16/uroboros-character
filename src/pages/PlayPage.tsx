@@ -1,5 +1,6 @@
 import CombatDetail from '../components/CombatDetail'
 import type { CommitResource } from '../features/character/resources'
+import { equipmentView, twoHands } from '../domain/uroboros/objects'
 import type { Dispatch } from 'react'
 import type { CharacterAction } from '../features/character/character-actions'
 import ResourceCard from '../components/ResourceCard'
@@ -21,6 +22,7 @@ function PlayPage({
   character,
   dispatch, ready, editor,
 }: PlayPageProps) {
+  const equipment = equipmentView(character)
   const stats = calculateCharacterStats(character)
 
   return (
@@ -120,16 +122,16 @@ function PlayPage({
         </div>
 
         <div className="weapons-grid">
-          {character.equipment.mainHand && (
+          {equipment.mainHand && (
             <WeaponCard
-              weapon={character.equipment.mainHand}
-              slot="Principal"
+              weapon={equipment.mainHand}
+              slot={twoHands(character) ? "Ambas manos" : "Principal"}
             />
           )}
 
-          {character.equipment.secondaryHand && (
+          {equipment.secondaryHand && (
             <WeaponCard
-              weapon={character.equipment.secondaryHand}
+              weapon={equipment.secondaryHand}
               slot="Secundaria"
             />
           )}

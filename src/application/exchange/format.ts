@@ -1,4 +1,4 @@
-import type { CharacterRecordV1 } from '../persistence/character-record'
+import type { CharacterRecordV1, CharacterRecord } from '../persistence/character-record'
 
 export interface ExchangeV1 {
   format: 'uroboros'
@@ -9,6 +9,12 @@ export interface ExchangeV1 {
   appVersion?: string
   records: (CharacterRecordV1 & { deletedAt: null })[]
 }
+
+export type ExchangeV2 = Omit<ExchangeV1,'formatVersion' | 'records'> & {
+  formatVersion: 2
+  records: (CharacterRecord & { deletedAt: null })[]
+}
+export type Exchange = Omit<ExchangeV2,'formatVersion'> & { formatVersion: 1 | 2 }
 
 export const limits = Object.freeze({
   character: 4 * 1024 ** 2, collection: 16 * 1024 ** 2,

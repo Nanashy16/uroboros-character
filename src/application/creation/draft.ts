@@ -1,4 +1,4 @@
-import type { Character } from '../../domain/uroboros/character'
+import type { CharacterV1 as Character } from '../../domain/uroboros/character'
 import type { CharacterAbility } from '../../domain/uroboros/abilities'
 
 // El editor puede conservar texto numérico aún sin interpretar.

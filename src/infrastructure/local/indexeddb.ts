@@ -19,7 +19,7 @@ export function compatibleSchema(characters: IDBObjectStore, settings: IDBObject
 
 function open(name: string, installing: boolean | 'existing'): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(name, 2)
+    const request = indexedDB.open(name, 3)
     let abandoned = false
     let refused: OpeningError | undefined
     const timeout = setTimeout(() => abandon(new OpeningError('timeout', 'Tiempo de apertura agotado')), 10000)
@@ -43,7 +43,7 @@ function open(name: string, installing: boolean | 'existing'): Promise<IDBDataba
         const settings = db.createObjectStore('settings')
         if (installing) settings.add('pending', 'firstInstall')
       }
-      // V2 impide reabrir con el cliente V1. Los datos no se reescriben.
+      // V3 impide reabrir con clientes V1 y V2. Los datos no se reescriben.
       try {
         const characters = tx.objectStore('characters')
         const settings = tx.objectStore('settings')

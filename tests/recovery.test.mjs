@@ -23,7 +23,7 @@ async function setup(input) {
       if (!mixed) return
       c.add(row('secret',{createdAt:'2026-02-30T00:00:00Z'}))
       c.add({character:{id:'broken'}})
-      c.add(row('future',{schemaVersion:2}))
+      c.add(row('future',{schemaVersion:3}))
       c.add(row('collision'))
       c.add(row('bad-mark'))
       s.add('secret','activeCharacterId')
@@ -60,11 +60,11 @@ test('F03-T08.A · Chrome aislado', {timeout:90000}, async t=>{
       assert.deepEqual(await page("inspect('fresh')"),{status:'incomplete',reason:'missing'})
       assert.deepEqual(await page(databases),before)
       assert.equal(await page("normal('fresh')"),'new')
-      assert.deepEqual(await page("snapshot('fresh')"),[2,[[],[]],[['firstInstall'],['pending']]])
+      assert.deepEqual(await page("snapshot('fresh')"),[3,[[],[]],[['firstInstall'],['pending']]])
       assert.equal((await page("inspect('fresh')")).firstInstall,'pending')
     })
     await t.test('001 006 007 009 010 045 · inventario mixto',async()=>{
-      await run(async()=>{(await seed('mixed',2,true)).close()})
+      await run(async()=>{(await seed('mixed',3,true)).close()})
       const before = await page("snapshot('mixed')")
       assert.deepEqual(await page("inspect('mixed')"),{
         status:'complete', available:[{id:'ok',revision:7}], selection:'invalid',
@@ -118,12 +118,12 @@ test('F03-T08.A · Chrome aislado', {timeout:90000}, async t=>{
         const view = await page("inspect('old')")
         assert.equal(view.firstInstall,'absent')
         assert.equal(view.counts.retired,0)
-        assert.deepEqual(await page("snapshot('old')"),[2,...before.slice(1)])
+        assert.deepEqual(await page("snapshot('old')"),[3,...before.slice(1)])
       }
     })
     await t.test('001 009 · destino ausente y presupuesto agotado',async()=>{
       await run(async()=>{
-        const db = await seed('limits',2)
+        const db = await seed('limits',3)
         await request(db.transaction('settings','readwrite').objectStore('settings').add('lost','activeCharacterId'))
         db.close()
       })
@@ -137,7 +137,7 @@ test('F03-T08.A · Chrome aislado', {timeout:90000}, async t=>{
     })
     await t.test('028 037 · versión superior y estructura incorrecta',async()=>{
       for(const [name,reason] of [['higher','newer'],['shape','structure']]){
-        await page(`seed('${name}',${name==='higher'?3:2}).then(db=>{
+        await page(`seed('${name}',${name==='higher'?4:3}).then(db=>{
           db.close()
         })`)
         const before = await page(`snapshot('${name}')`)
@@ -235,7 +235,7 @@ test('AUD-A-01 · CA08-042/043 · conservación física de V1',async t=>{
         const {before,after,outcome} = await page('('+migrationCase+')(...'+JSON.stringify([wololo,variant])+')')
         assert.equal(before.version,1)
         const valid = variant === 'valid'
-        assert.equal(after.version,valid ? 2 : 1)
+        assert.equal(after.version,valid ? 3 : 1)
         assert.deepEqual(after.stores,before.stores)
         assert.equal(outcome,valid ? 'opened' : 'STORAGE_ERROR')
       })
@@ -255,7 +255,7 @@ test('F03-T08.B · 008 021 035 039 047 050 052 · rescate aislado',async t=>{
       const { createSession } = await import('/src/application/session.ts')
       const { createDownloads } = await import('/src/infrastructure/browser/files.ts')
       const { productionKey } = await import('/src/application/creation/coordinator.ts')
-      const db = await seed('rescue',2,true)
+      const db = await seed('rescue',3,true)
       const put = (store,...args)=>request(db.transaction(store,'readwrite').objectStore(store).put(...args))
       const row = await request(db.transaction('characters').objectStore('characters').get('ok'))
       row.character.id='second'
@@ -506,8 +506,8 @@ async function correctionSetup() {
     switch(action) {
       case 'none': s.delete(key); break
       case 'target-corrupt': row.character.id='gone'; c.put({...row,revision:0}); break
-      case 'target-future': row.character.id='gone'; c.put({...row,schemaVersion:2}); break
-      case 'future': c.put({...row,schemaVersion:2}); break
+      case 'target-future': row.character.id='gone'; c.put({...row,schemaVersion:3}); break
+      case 'future': c.put({...row,schemaVersion:3}); break
       case 'invalid': c.put({...row,revision:0}); break
       case 'unknown': s.put(1,'other'); break
       case 'pending': s.put('pending','firstInstall'); break
@@ -531,7 +531,7 @@ async function correctionSetup() {
     db.close()
   }
   async function begin(name,id='gone',fault='') {
-    const db=await seed(name,2)
+    const db=await seed(name,3)
     const s=db.transaction('settings','readwrite').objectStore('settings')
     s.put('done','firstInstall')
     s.put(true,['retiredCharacterId','retired'])

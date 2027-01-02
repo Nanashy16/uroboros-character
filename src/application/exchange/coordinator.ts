@@ -85,7 +85,7 @@ export function createImporter(port: ImportPort, context: () => Context, reserve
         if (typeof id !== 'string' || !id.trim()) throw new ImportError(24)
         if (id === source.character.id) throw new ImportError(25)
         const now = clock().toISOString()
-        const expected: CharacterRecord = { schemaVersion: 1, revision: 1, deletedAt: null,
+        const expected: CharacterRecord = { schemaVersion: source.schemaVersion, revision: 1, deletedAt: null,
           createdAt: now, updatedAt: now, character: { ...structuredClone(source.character), id } }
         sent = true
         try {

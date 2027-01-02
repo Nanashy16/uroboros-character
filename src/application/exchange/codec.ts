@@ -1,5 +1,5 @@
 import { validateDocument } from './compatibility.ts'
-import { fail, limits, materialize, type ExchangeV1 } from './format.ts'
+import { fail, limits, materialize, type Exchange } from './format.ts'
 import { safeKey, scan, unicode } from './tokens.ts'
 
 export function deserialize(bytes: Uint8Array) {
@@ -79,7 +79,7 @@ function equivalent(a: unknown, b: unknown): boolean {
     keys.every(key => Object.hasOwn(b, key) && equivalent(Reflect.get(a, key), Reflect.get(b, key)))
 }
 
-export function serialize(document: ExchangeV1, purpose: 'export' | 'recovery' = 'export'): Uint8Array {
+export function serialize(document: Exchange, purpose: 'export' | 'recovery' = 'export'): Uint8Array {
   const recovery = purpose === 'recovery'
   const bytes = encode(document, recovery)
   const copy = read(bytes, recovery)

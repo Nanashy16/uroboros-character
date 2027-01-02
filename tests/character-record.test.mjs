@@ -27,7 +27,7 @@ for (const key of Object.keys(record)) {
 }
 
 for (const [key, values, code] of [
-  ['schemaVersion', [0, 2, '1'], 'UNSUPPORTED_SCHEMA_VERSION'],
+  ['schemaVersion', [0, 3, '1'], 'UNSUPPORTED_SCHEMA_VERSION'],
   ['revision', [0, -1, 1.5, 2 ** 53, Infinity, '1'], 'INVALID_REVISION'],
   ['createdAt', ['2025-02-29T12:30:45Z', 'ayer', null], 'INVALID_TIMESTAMP'],
   ['updatedAt', ['2024-02-29T12:30:45', '2024-02-29T24:00:00Z'], 'INVALID_TIMESTAMP'],
