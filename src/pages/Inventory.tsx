@@ -1,3 +1,4 @@
+import WeaponReference from './WeaponReference'
 import { visibleRows, position } from '../domain/uroboros/objects'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Character } from '../domain/uroboros/character'
@@ -141,6 +142,7 @@ export default function Inventory({ character, ready, editor }: {
     <h2>Inventario · {rows.length} de {inventory.length}</h2>
     <p>{assignments ? 'V2 · Los lotes tienen reservas manuales. Cada pieza individual ocupa sus propias posiciones.' :
       'Las unidades equipadas son reservas manuales. No modifican las armas ni la armadura registradas.'}</p>
+    <WeaponReference attributes={character.attributes} mode="consulta"/>
     {assignments && <>
       <button className="add-item-button" onClick={e=>open(e.currentTarget,'Crear arma')}>Crear arma</button>
       <details><summary>Manos y munición · reglas manuales</summary>
@@ -189,6 +191,11 @@ export default function Inventory({ character, ready, editor }: {
           <br/>{instance.notes} {instance.properties?.map(p=><span key={p.id}> · {p.name} {String(p.value)}</span>)}</p>}
         {weaponForm && instance && <p>Fila de inventario · {instance.name} · T{instance.tier ?? 'sin indicar'}.
           El nombre y tier que ya coincidan seguirán al arma. Las diferencias se conservan.</p>}
+        {(weaponForm || draft.kind==='Añadir') &&
+          <WeaponReference attributes={character.attributes} mode={weaponForm?'arma':'lote'}
+            copy={fields=>setDraft({...draft,...fields})}/>}
+        {draft.kind==='Empuñar' && <WeaponReference attributes={character.attributes} mode="manos"
+          grip={slot=>setDraft({...draft,slot})}/>}
         {editing && <>
           <label>Nombre<input type="text" value={draft.name} onChange={e => setDraft({...draft,name:e.target.value})}/></label>
           <label>Categoría<input list="stock-categories" value={draft.category} onChange={e => setDraft({...draft,category:e.target.value})}/></label>
