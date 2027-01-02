@@ -1,3 +1,4 @@
+import { managed, prepareDefense, ringsAllowed, type DefenseMove } from './defenses.ts'
 import { prepareWeapon, type WeaponMove } from './weapons.ts'
 import { consistent, validProperties } from '../../application/persistence/validation/objects.ts'
 import { visibleRows } from '../../domain/uroboros/objects.ts'
@@ -5,7 +6,7 @@ import { isV2 } from '../../domain/uroboros/character.ts'
 import type { Character } from '../../domain/uroboros/character'
 import type { InventoryItem, Instance, Property } from '../../domain/uroboros/equipment'
 
-export type Movement = WeaponMove
+export type Movement = WeaponMove | DefenseMove
   | { kind: 'Individualizar', id: string, newId: string, notes: string, properties?: Property[] }
   | { kind: 'Asignar', id: string, slots: string[] }
   | { kind: 'Añadir' | 'Editar', id: string, name: string, category: string, tier?: number, quantity: number, notes?: string, properties?: Property[] }
@@ -22,6 +23,8 @@ export function validCounts({ quantity, equippedQuantity }: InventoryItem) {
 export function prepareInventory(base: Character, move: Movement, confirmed = false):
   { candidate: Character, error?: string, displaced?: string[], removal?: boolean, item?: InventoryItem } {
   const fail = (error: string) => ({ candidate: base, error })
+  if (move.kind==='Protección' || move.kind==='Durabilidad' || move.kind==='Colocar')
+    return prepareDefense(base,move,confirmed)
   if ('properties' in move && move.properties && !validProperties(move.properties))
     return fail('Revisa los nombres y valores de las propiedades.')
   if ('data' in move || move.kind === 'Empuñar' || move.kind === 'Intercambiar')
@@ -59,6 +62,7 @@ export function prepareInventory(base: Character, move: Movement, confirmed = fa
     const assignments = base.equipment.assignments.filter(a => a.itemId !== id)
     if (kind === 'Asignar') assignments.push({itemId:id,slots:[...move.slots]})
     const candidate = {...base,equipment:{assignments}}
+    if (!ringsAllowed(candidate)) return fail('Solo puedes llevar dos anillos.')
     if (!consistent(candidate)) return fail('Posición incompatible u ocupada. Libera primero la posición.')
     return {candidate,item:{...old,equippedQuantity:Number(kind === 'Asignar')}}
   }
@@ -89,6 +93,8 @@ export function prepareInventory(base: Character, move: Movement, confirmed = fa
     return { candidate: { ...base, inventory: base.inventory.filter(row => row.id !== id) }, removal: true }
   }
   const properties = 'properties' in move && move.properties ? move.properties : instance?.properties
+  if (instance?.defense && JSON.stringify(properties?.filter(managed) ?? []) !== JSON.stringify(instance.properties?.filter(managed) ?? []))
+    return fail('Edita estos datos en Protecciones.')
   const notes = 'notes' in move && move.notes !== undefined && (move.notes || instance?.notes !== undefined)
     ? move.notes : instance?.notes
   if (old && JSON.stringify(properties ?? []) === JSON.stringify(instance?.properties ?? []) &&

@@ -132,3 +132,45 @@ test('CA05-008/009 · armas V2, foco, cancelación, sustitución y Jugar',async 
     assert.equal(await q('document.querySelector(".weapon-slot").textContent'),'Ambas manos')
   })
 })
+
+test('CA05-010/011 · protección, teclado, geometría, guardado y consulta compartida',async t=>{
+  const outDir=profile(t)
+  await build({build:{outDir},logLevel:'error'})
+  const server=await preview({build:{outDir},preview:{host:'127.0.0.1',port:0}})
+  t.after(()=>server.close())
+  const url=new URL(server.resolvedUrls.local[0]).origin
+  await session(profile(t),async tab=>{
+    const first=await tab(url)
+    const a=await seed(first)
+    a.schemaVersion=2
+    a.character.inventory=[{kind:'instance',id:'a',quantity:1,category:'Equipo',name:'Cota',origins:[],
+      defense:{id:'original',name:'Cota',tier:0,durability:1}}]
+    a.character.equipment={assignments:[{itemId:'a',slots:['armor:0']}]}
+    await raw(first,'c.put('+JSON.stringify(a)+')')
+    const p=await tab(url)
+    const saved='document.querySelector(".save-status")?.textContent==="Guardado"'
+    await wait(p,saved)
+    await click(p,'nav button:nth-child(3)')
+    const edit='.defense-actions button'
+    await click(p,edit)
+    await wait(p,'document.activeElement.matches("dialog input")')
+    await geometry(p)
+    await key(p,'Escape',27)
+    await wait(p,'document.activeElement.matches(".defense-actions button")')
+    assert.deepEqual((await raw(p)).rows[0],a)
+    await click(p,'.equipment-controls button:nth-child(2)',true)
+    await wait(p,'document.querySelector(".durability-value")?.textContent.includes("Agotada") && '+saved)
+    const stored=(await raw(p)).rows[0]
+    assert.equal(stored.revision,a.revision+1)
+    a.character.inventory[0].defense.durability=0
+    assert.deepEqual(stored.character,a.character)
+    const q=await tab(url)
+    await wait(q,saved)
+    const detail='document.querySelector(".combat-detail").textContent'
+    const play=await q(detail)
+    assert.match(play,/Agotada/)
+    await click(q,'nav button:nth-child(2)')
+    await wait(q,'document.querySelector(".sheet-stats")')
+    assert.equal(await q(detail),play)
+  })
+})

@@ -1768,3 +1768,10 @@
 .weapon-reference th:first-child { width: 20%; }
 .weapon-reference caption { padding: 10px 0; }
 .weapon-reference .selected-tier { color: #ffdc84; background: #423722; }
+
+.defenses .defense-actions { display:grid; gap:10px; margin-top:12px; }
+.defenses .defense-actions button { min-height:48px; color:#ffdc84; background:#24201b; border:1px solid #aa925b; border-radius:8px; }
+.defenses .inventory-form :is(input,select) { width:100%; min-height:48px; }
+.defenses .equipment-controls { grid-template-columns:repeat(auto-fit,minmax(min(100%, 3rem),1fr)); }
+.defenses [aria-disabled=true] { opacity:.7; }
+.defenses .durability-value { overflow-wrap:anywhere; }

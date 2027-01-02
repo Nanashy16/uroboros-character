@@ -1,8 +1,8 @@
 import { WeaponDetails } from '../components/WeaponCard'
 import Conversion, { type BeginConversion } from './Conversion'
 import { equipmentView, twoHands } from '../domain/uroboros/objects'
-import type { Dispatch } from 'react'
-import type { CharacterAction } from '../features/character/character-actions'
+import Defenses from './Defenses'
+
 import Inventory from './Inventory'
 import type { InventoryCommit } from '../features/character/inventory'
 
@@ -13,19 +13,14 @@ interface EquipmentPageProps {
   ready: boolean
   editor: () => InventoryCommit
   character: Character
-  dispatch: Dispatch<CharacterAction>
+
 }
 
 function EquipmentPage({
   character,
-  dispatch, ready, editor, conversion,
+  ready, editor, conversion,
 }: EquipmentPageProps) {
   const equipment = equipmentView(character)
-  const { armor } = equipment
-  function changeDurability(id: string, amount: number) {
-    dispatch({ type: 'CHANGE_ARMOR_DURABILITY', id, amount })
-  }
-
   return (
     <>
       <section className="character-header">
@@ -99,67 +94,7 @@ function EquipmentPage({
         </div>
       </section>
 
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <h2>Durabilidad de armaduras</h2>
-        </div>
-
-        <div className="equipment-grid">
-          {armor.map((piece) => (
-            <article
-              className="equipment-card"
-              key={piece.id}
-            >
-              <h3>
-                {piece.name} T{piece.tier}
-              </h3>
-
-              <p className="durability-value">
-                Durabilidad: {piece.durability}
-              </p>
-
-              <div className="equipment-controls">
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeDurability(piece.id, -5)
-                  }
-                >
-                  -5
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeDurability(piece.id, -1)
-                  }
-                >
-                  -1
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeDurability(piece.id, 1)
-                  }
-                >
-                  +1
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeDurability(piece.id, 5)
-                  }
-                >
-                  +5
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
+      <Defenses character={character} ready={ready} editor={editor}/>
       <Inventory character={character} ready={ready} editor={editor} />
       {!('assignments' in character.equipment) && <Conversion base={character} ready={ready} begin={conversion}/>}
     </>

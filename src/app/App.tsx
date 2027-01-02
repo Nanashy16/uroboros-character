@@ -371,7 +371,6 @@ function App() {
           {currentPage === 'equipment' && (
             <EquipmentPage conversion={session.conversionEditor} ready={status === 'saved'} editor={session.inventoryEditor}
               character={character}
-              dispatch={dispatch}
             />
           )}
 
