@@ -1,6 +1,6 @@
 import { isV2, type Character, type CharacterV2 } from '../../domain/uroboros/character.ts'
 import type { Armor, Weapon, Instance, Lot } from '../../domain/uroboros/equipment'
-import { consistent } from '../../domain/uroboros/objects.ts'
+import { consistent } from '../../application/persistence/validation/objects.ts'
 import { validCounts } from './inventory.ts'
 
 export type Choice = { source: string, newId: string, both?: boolean }

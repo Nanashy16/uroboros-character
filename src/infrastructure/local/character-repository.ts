@@ -61,8 +61,7 @@ function write(s: Session<CharacterRecord>, record: CharacterRecord, create = fa
 function snapshotOf(input: CharacterRecord['character']) {
   let parsed
   try {
-    const equipment = input && Object.getOwnPropertyDescriptor(input,'equipment')?.value
-    parsed = equipment && Object.hasOwn(equipment,'assignments')
+    parsed = schemaOf(input) === 2
       ? validate(input, characterV2Schema) : validateCharacter(input)
   }
   catch { throw malformed('character') }

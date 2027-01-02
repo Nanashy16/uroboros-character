@@ -1,5 +1,5 @@
 import type { Validator, Fields } from './validation-helpers'
-import { consistent } from '../../../domain/uroboros/objects.ts'
+import { consistent } from './objects.ts'
 import type { CharacterV1, CharacterV2 } from '../../../domain/uroboros/character'
 import type { CharacterAbility } from '../../../domain/uroboros/abilities'
 import type { Attribute } from '../../../domain/uroboros/attributes'

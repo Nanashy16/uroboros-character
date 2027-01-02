@@ -1,4 +1,5 @@
-import { consistent, visibleRows, validProperties } from '../../domain/uroboros/objects.ts'
+import { consistent, validProperties } from '../../application/persistence/validation/objects.ts'
+import { visibleRows } from '../../domain/uroboros/objects.ts'
 import { isV2 } from '../../domain/uroboros/character.ts'
 import type { Character } from '../../domain/uroboros/character'
 import type { InventoryItem, Instance, Property } from '../../domain/uroboros/equipment'
