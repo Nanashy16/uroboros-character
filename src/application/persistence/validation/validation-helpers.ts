@@ -4,7 +4,7 @@ type Check = (value: unknown, path: string, issues: ValidationIssue[]) => void
 export type Validator<T> = Check & { readonly type?: T }
 
 // Cada propiedad del dominio debe figurar en el esquema, incluidas las opcionales.
-type Fields<T> = {
+export type Fields<T> = {
   [K in keyof T]-?: Record<never, never> extends Pick<T, K>
     ? { optional: Validator<NonNullable<T[K]>> }
     : Validator<T[K]>

@@ -52,9 +52,14 @@ export function scan(text: string, recovery = false) {
     fail(7)
   }
   const path: string[] = []
-  function value(depth: number, field?: string, item = false) {
+  function value(depth: number, field?: string, item?: string) {
     if (++nodes > limits.nodes) fail(15)
     skip()
+    if (item === 'slots' || item === 'origins') {
+      if (text[pos] !== '"') fail(11, path.join(''))
+      string()
+      return
+    }
     if (item && text[pos] !== '{') fail(11, path.join(''))
     if (text[pos] === '"') {
       const token = string()
@@ -87,14 +92,20 @@ export function scan(text: string, recovery = false) {
         } else if (depth === 2 && field === 'records' && count >= limits.records) {
           fail(15, 'records')
         }
-        // Cada lista interna de V1 contiene objetos con ID y nombre.
+        if (!object && ((field === 'slots' && count >= 2) || (field === 'origins' && count >= 4)))
+          fail(11, path.join(''))
+        // Las listas de V1 contienen objetos con ID y nombre.
         // Evita materializar millones de errores por elementos vacíos.
         path.push(object ? (depth === 1 ? '' : '.') + key : '[' + count++ + ']')
-        value(depth + 1, key, !object && field !== undefined && field !== 'records')
+        value(depth + 1, key, !object && field !== 'records' ? field : undefined)
         path.pop()
         skip()
       } while (take(','))
       if (!take(close)) fail(7)
+      if (item === 'assignments') {
+        if (!keys.has('itemId') || !keys.has('slots')) fail(11, path.join(''))
+        return
+      }
       if (item && !keys.has('id')) fail(11, path.join('') + '.id')
       if (item && !keys.has('name')) fail(11, path.join('') + '.name')
       return

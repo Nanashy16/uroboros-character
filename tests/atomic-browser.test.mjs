@@ -23,7 +23,7 @@ async function install(d, input, demo) {
       req.onerror=()=>reject(req.error)
       req.onsuccess=()=>{
         const db=req.result
-        check(db.version===2,'versión')
+        check(db.version===3,'versión')
         const tx=db.transaction(['characters','settings'],'readwrite')
         const result=fn(tx.objectStore('characters'),tx.objectStore('settings'))
         tx.oncomplete=()=>{db.close();resolve(result?.result)}

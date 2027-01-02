@@ -2,7 +2,7 @@ import { talentsCatalog } from '../../domain/uroboros/catalog/talents.ts'
 import { masteryCatalog } from '../../domain/uroboros/catalog/masteries.ts'
 import { korPsalms } from '../../domain/uroboros/kor-psalms.ts'
 import { validateCharacterRecord } from '../persistence/validation/validate-record.ts'
-import { fail, limits, type ExchangeV1 } from './format.ts'
+import { fail, limits, type Exchange } from './format.ts'
 
 type Notice = {
   path: string
@@ -51,17 +51,19 @@ function checkRecord(input: unknown, index: number, ids: Set<string>, notices: N
   unique(c.racialTraits, 'racialTraits')
   for (const [name, attr] of Object.entries(c.attributes)) unique(attr.skills, 'attributes.' + name + '.skills')
   for (const field of ['talents', 'miracles', 'masteries'] as const) unique(c[field], field)
-  unique(c.equipment.armor, 'equipment.armor')
-  c.equipment.armor.forEach(({ durability }, i) => {
-    if (durability < 0) fail(14, root + 'equipment.armor[' + i + '].durability')
-  })
-  const { mainHand, secondaryHand } = c.equipment
-  if (mainHand && !mainHand.id.trim()) fail(13, root + 'equipment.mainHand.id')
-  if (secondaryHand && (!secondaryHand.id.trim() || secondaryHand.id === mainHand?.id)) {
-    fail(13, root + 'equipment.secondaryHand.id')
+  if (!('assignments' in c.equipment)) {
+    unique(c.equipment.armor, 'equipment.armor')
+    c.equipment.armor.forEach(({ durability }, i) => {
+      if (durability < 0) fail(14, root + 'equipment.armor[' + i + '].durability')
+    })
+    const { mainHand, secondaryHand } = c.equipment
+    if (mainHand && !mainHand.id.trim()) fail(13, root + 'equipment.mainHand.id')
+    if (secondaryHand && (!secondaryHand.id.trim() || secondaryHand.id === mainHand?.id)) {
+      fail(13, root + 'equipment.secondaryHand.id')
+    }
   }
   unique(c.inventory, 'inventory')
-  c.inventory.forEach(({ quantity, equippedQuantity }, i) => {
+  c.inventory.forEach(({ quantity, equippedQuantity = 0 }, i) => {
     const path = root + 'inventory[' + i + '].'
     if (!Number.isSafeInteger(quantity) || quantity < 0) fail(14, path + 'quantity')
     if (!Number.isSafeInteger(equippedQuantity) || equippedQuantity < 0 || equippedQuantity > quantity) {
@@ -77,12 +79,12 @@ function checkRecord(input: unknown, index: number, ids: Set<string>, notices: N
 
 export function validateDocument(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail(11)
-  const doc = input as ExchangeV1
+  const doc = input as Exchange
   const fields = ['format', 'kind', 'formatVersion', 'exportedAt', 'app', 'records']
   for (const key of fields) if (!Object.hasOwn(doc, key)) fail(11, key)
   if (doc.format !== 'uroboros' || doc.app !== 'uroboros-character' ||
       (doc.kind !== 'character' && doc.kind !== 'collection')) fail(9)
-  if (doc.formatVersion !== 1) fail(10, 'formatVersion')
+  if (doc.formatVersion !== 1 && doc.formatVersion !== 2) fail(10, 'formatVersion')
   for (const key of Object.keys(doc)) if (!fields.includes(key) && key !== 'appVersion') fail(11, key)
   if (Object.hasOwn(doc, 'appVersion') && typeof doc.appVersion !== 'string') fail(11, 'appVersion')
   const date = doc.exportedAt
@@ -94,6 +96,8 @@ export function validateDocument(input: unknown) {
   if (!Array.isArray(doc.records) || !doc.records.length ||
       (doc.kind === 'character' && doc.records.length !== 1)) fail(11, 'records')
   if (doc.records.length > limits.records) fail(15, 'records')
+  const hasV2 = doc.records.some(r => r?.schemaVersion === 2)
+  if (hasV2 !== (doc.formatVersion === 2)) fail(10, 'formatVersion')
   const notices: Notice[] = []
   const ids = new Set<string>()
   doc.records.forEach((record, i) => checkRecord(record, i, ids, notices))

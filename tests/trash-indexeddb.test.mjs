@@ -69,7 +69,7 @@ async function cycle(n,active,only) {
   if(!active) await r.setActiveCharacterId(null)
   const id=only?'A':'B', old=await r.getById(id)
   const before=await raw(n)
-  equal(before.slice(0,4),[2,['characters','settings'],'character.id',null],'A57')
+  equal(before.slice(0,4),[3,['characters','settings'],'character.id',null],'A57')
   const command=cmd('move',id,active?{...ref}:null)
   const pending=port.commit(command)
   command.id='C'

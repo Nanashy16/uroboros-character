@@ -121,7 +121,7 @@ export const cases = {
   async corruption({repo,input,name,id}) {
     const valid = await repo.save(input,null)
     const bad = await repo.save({...input,id:'bad'},null)
-    for (const patch of [{schemaVersion:2},{revision:0},{updatedAt:'bad'},
+    for (const patch of [{schemaVersion:3},{revision:0},{updatedAt:'bad'},
       {character:{id:'bad'}},{character:{...bad.character,inventory:[null]}}]) {
       const record = {...bad, deletedAt:bad.createdAt,...patch}
       await raw(name,c => { c.put(record) })
@@ -195,12 +195,40 @@ export const cases = {
     equal(await snapshot(name),before)
     equal(await repo.list('trash'),[trashed])
     const upgraded = await open(name)
-    equal(upgraded.version,2)
+    equal(upgraded.version,3)
     upgraded.close()
     try { await open(name,1); throw Error('V1 abierta') } catch(e) { equal(e.name,'VersionError') }
-    ;(await open(name,3)).close()
+    try { await open(name,2); throw Error('V2 abierta') } catch(e) { equal(e.name,'VersionError') }
+    ;(await open(name,4)).close()
     await rejects(repo.list(),'STORAGE_ERROR')
     equal(await snapshot(name),before)
+  },
+  async barrier({repo,name,input,id}) {
+    const record = await factory(crypto.randomUUID()).save(input,null)
+    const held = await open(name,2,db=>{
+      db.createObjectStore('characters',{keyPath:'character.id'}).put(record)
+      db.createObjectStore('settings').put(id,selected)
+    })
+    try { await rejects(repo.list(),'STORAGE_ERROR') }
+    finally { held.close() }
+    equal(await repo.getById(id),record)
+    try { await open(name,2); throw Error('Cliente V2 admitido') } catch(e) { equal(e.name,'VersionError') }
+    const {convert,pieces}=await import('/src/features/character/conversion.ts')
+    const {saveSession}=await import('/src/infrastructure/local/character-repository.ts')
+    const v2=convert(input,pieces(input).map((_,i)=>({source:'extra',newId:'unit-'+i})))
+    check(typeof v2==='object','conciliación')
+    await rejects(saveSession(v2,1,name,input),'INVALID_STATE')
+    const saved=await saveSession(v2,1,name,input,record)
+    equal(saved.schemaVersion,2)
+    equal(saved.createdAt,record.createdAt)
+    equal(await repo.getById(id),saved)
+    await rejects(saveSession(input,2,name,v2),'INVALID_STATE')
+    await rejects(saveSession(v2,1,name,input),'REVISION_CONFLICT')
+    await repo.moveToTrash(id,2)
+    const restored=await repo.restore(id,3)
+    equal(restored.character,v2)
+    equal(restored.schemaVersion,2)
+    equal(restored.revision,4)
   },
   async failedMigration({repo,name,input}) {
     const record = await factory(crypto.randomUUID()).save(input,null)
@@ -223,7 +251,7 @@ export const cases = {
     retained.addEventListener('versionchange', () => { changed = true })
     try {
       await new Promise((resolve,reject) => {
-        const upgrade = indexedDB.open(name,3)
+        const upgrade = indexedDB.open(name,4)
         upgrade.onblocked = () => reject(Error('versionchange no liberó la conexión'))
         upgrade.onerror = () => reject(upgrade.error)
         upgrade.onsuccess = () => { upgrade.result.close(); resolve() }

@@ -4,7 +4,7 @@ import type { CharacterProgression } from './progression'
 import type { CombatState } from './combat'
 import type {
   CharacterEquipment,
-  InventoryItem,
+  InventoryItem, Lot, Instance, EquipmentV2,
 } from './equipment'
 import type {
   CharacterTalent,
@@ -59,8 +59,8 @@ export interface Character {
   resources: CharacterResources
   combat: CombatState
 
-  equipment: CharacterEquipment
-  inventory: InventoryItem[]
+  equipment: CharacterEquipment | EquipmentV2
+  inventory: (InventoryItem | Lot | Instance)[]
 
   talents: CharacterTalent[]
   miracles: CharacterMiracle[]
@@ -71,4 +71,11 @@ export interface Character {
 
 export function createCharacter(data: Character): Character {
   return structuredClone(data)
+}
+
+export type CharacterV1 = Omit<Character,"equipment" | "inventory"> & { equipment: CharacterEquipment, inventory: InventoryItem[] }
+export type CharacterV2 = Omit<Character,"equipment" | "inventory"> & { equipment: EquipmentV2, inventory: (Lot | Instance)[] }
+
+export function isV2(c: Character): c is CharacterV2 {
+  return 'assignments' in c.equipment
 }

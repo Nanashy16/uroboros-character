@@ -1737,3 +1737,14 @@
 .stock dialog button:disabled { color: #bbb; }
 .stock :is(input, select), .stock .inventory-action-group button { border-color: #888; }
 .stock .inventory-action-group button:last-child { border-color: #e28d80; }
+.stock textarea {
+  min-height: 6rem;
+  font: inherit;
+  color: white;
+  background: #292929;
+  border: 1px solid #888;
+  border-radius: 8px;
+  resize: vertical;
+}
+.stock input[type=checkbox] { width: 44px; }
+.stock dialog ul { padding-inline-start: 1em; }

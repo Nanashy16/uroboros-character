@@ -5,9 +5,10 @@ import { ExportError } from '../../application/exchange/export.ts'
 import type { TrashCommand, TrashPort, TrashSnapshot, TrashTarget } from '../../application/trash'
 import type { CreationOrigin, CreationPort } from '../../application/creation/transition'
 import type { CharacterRepository } from '../../application/persistence/character-repository'
-import { CHARACTER_SCHEMA_VERSION, type CharacterRecord } from '../../application/persistence/character-record.ts'
+import { schemaOf, type CharacterRecord } from '../../application/persistence/character-record.ts'
 import type { RepositoryError } from '../../application/persistence/repository-errors'
-import { validateCharacter } from '../../application/persistence/validation/validate-character.ts'
+import { validate } from '../../application/persistence/validation/validation-helpers.ts'
+import { characterV2Schema, validateCharacter } from '../../application/persistence/validation/validate-character.ts'
 import { validateCharacterRecord } from '../../application/persistence/validation/validate-record.ts'
 import { run, type Session } from './indexeddb.ts'
 
@@ -59,7 +60,11 @@ function write(s: Session<CharacterRecord>, record: CharacterRecord, create = fa
 
 function snapshotOf(input: CharacterRecord['character']) {
   let parsed
-  try { parsed = validateCharacter(input) }
+  try {
+    const equipment = input && Object.getOwnPropertyDescriptor(input,'equipment')?.value
+    parsed = equipment && Object.hasOwn(equipment,'assignments')
+      ? validate(input, characterV2Schema) : validateCharacter(input)
+  }
   catch { throw malformed('character') }
   if (parsed.valid === false) throw { code: 'INVALID_DATA', errors: parsed.errors } satisfies RepositoryError
   let character
@@ -78,7 +83,7 @@ function insert(s: Session<CharacterRecord>, character: CharacterRecord['charact
     lookup(s, id, existing => {
       if (existing || mark) return s.fail({ code: 'DUPLICATE_ID', id })
       const now = new Date().toISOString()
-      const record = { schemaVersion: CHARACTER_SCHEMA_VERSION, character, revision: 1,
+      const record: CharacterRecord = { schemaVersion: schemaOf(character), character, revision: 1,
         createdAt: now, updatedAt: now, deletedAt: null }
       write(s, record, true, after)
     })
@@ -195,7 +200,7 @@ export function loadSession(seed?: () => CharacterRecord['character'], name = 'u
             if (!seed) return s.finish('new')
             const character = seed()
             const now = new Date().toISOString()
-            const record = { schemaVersion: CHARACTER_SCHEMA_VERSION, character,
+            const record: CharacterRecord = { schemaVersion: schemaOf(character), character,
               revision: 1, createdAt: now, updatedAt: now, deletedAt: null }
             const result = validateCharacterRecord(record)
             if (!result.valid) return s.fail({ code: 'INVALID_DATA', errors: result.errors })
@@ -213,7 +218,7 @@ export function loadSession(seed?: () => CharacterRecord['character'], name = 'u
 // Comprobar la selección dentro de la misma transacción evita que otra
 // pestaña la cambie entre la comprobación y la escritura.
 export function saveSession(character: CharacterRecord['character'], expected: number,
-  name = 'uroboros-character', base?: CharacterRecord['character']) {
+  name = 'uroboros-character', base?: CharacterRecord['character'], migrationBase?: CharacterRecord) {
   const snapshot = structuredClone(character)
   const id = snapshot.id
   return run<CharacterRecord>(name, both, 'readwrite', s => readSelection(s, active => {
@@ -223,7 +228,10 @@ export function saveSession(character: CharacterRecord['character'], expected: n
         return s.fail({ code: 'INVALID_STATE', id })
       if (old.revision !== expected || (base && !equivalent(old.character, base)))
         return s.fail({ code: 'REVISION_CONFLICT', id, expected, actual: old.revision })
-      write(s, { ...old, character: snapshot, revision: expected + 1, updatedAt: new Date().toISOString() })
+      if (schemaOf(snapshot) !== old.schemaVersion &&
+        (old.schemaVersion !== 1 || !base || !equivalent(old,migrationBase)))
+        return s.fail({ code: 'INVALID_STATE', id })
+      write(s, { ...old, schemaVersion: schemaOf(snapshot), character: snapshot, revision: expected + 1, updatedAt: new Date().toISOString() })
     })
   }))
 }

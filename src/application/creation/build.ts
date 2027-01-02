@@ -1,4 +1,4 @@
-import type { Character } from '../../domain/uroboros/character'
+import type { CharacterV1 as Character } from '../../domain/uroboros/character'
 import { calculateCharacterStats } from '../../domain/uroboros/rules/character-stats.ts'
 import { talentsCatalog } from '../../domain/uroboros/catalog/talents.ts'
 import { masteryCatalog } from '../../domain/uroboros/catalog/masteries.ts'

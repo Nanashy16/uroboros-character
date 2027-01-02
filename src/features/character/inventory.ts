@@ -1,8 +1,12 @@
+import { consistent, visibleRows, validProperties } from '../../domain/uroboros/objects.ts'
+import { isV2 } from '../../domain/uroboros/character.ts'
 import type { Character } from '../../domain/uroboros/character'
-import type { InventoryItem } from '../../domain/uroboros/equipment'
+import type { InventoryItem, Instance, Property } from '../../domain/uroboros/equipment'
 
 export type Movement =
-  | { kind: 'Añadir' | 'Editar', id: string, name: string, category: string, tier?: number, quantity: number }
+  | { kind: 'Individualizar', id: string, newId: string, notes: string, properties?: Property[] }
+  | { kind: 'Asignar', id: string, slots: string[] }
+  | { kind: 'Añadir' | 'Editar', id: string, name: string, category: string, tier?: number, quantity: number, notes?: string, properties?: Property[] }
   | { kind: 'Incrementar' | 'Retirar' | 'Equipar' | 'Liberar', id: string, amount: number }
   | { kind: 'Consumir' | 'Eliminar', id: string }
 
@@ -16,7 +20,9 @@ export function validCounts({ quantity, equippedQuantity }: InventoryItem) {
 export function prepareInventory(base: Character, move: Movement, confirmed = false):
   { candidate: Character, error?: string, removal?: boolean, item?: InventoryItem } {
   const fail = (error: string) => ({ candidate: base, error })
-  const { inventory } = base
+  if ('properties' in move && move.properties && !validProperties(move.properties))
+    return fail('Revisa los nombres y valores de las propiedades.')
+  const inventory = visibleRows(base)
   const { kind, id } = move
   if (!id.trim()) return fail('Falta el identificador.')
   const matches = inventory.filter(row => row.id === id)
@@ -24,6 +30,36 @@ export function prepareInventory(base: Character, move: Movement, confirmed = fa
   const old = matches[0]
   if (kind !== 'Añadir' && !old) return fail('Objeto inexistente.')
   if (old && !validCounts(old)) return fail('Cantidades históricas incompatibles. Revisa los datos originales.')
+  const original = base.inventory.find(r => r.id === id)
+  const instance = original && 'kind' in original && original.kind === 'instance' ? original : undefined
+  if (kind === 'Individualizar') {
+    if (!isV2(base) || instance || old.quantity <= old.equippedQuantity) return fail('Selecciona una unidad libre de un lote.')
+    const key = old.quantity === 1 ? id : move.newId
+    if (!key.trim() || (old.quantity > 1 && inventory.some(i => i.id === key))) return fail('Identificador duplicado.')
+    const unit: Instance = { name:old.name,category:old.category, kind:'instance', id:key, quantity:1,
+      sourceLot:id, notes:move.notes, origins:[] }
+    if (move.properties?.length) unit.properties = structuredClone(move.properties)
+    if (old.tier !== undefined) unit.tier = old.tier
+    const rows = base.inventory.slice()
+    const index = rows.findIndex(r => r.id === id)
+    const lot = rows[index]
+    if (lot.kind !== 'lot') return fail('Lote inválido.')
+    rows.splice(index, 1, ...(lot.quantity === 1 ? [] : [{...lot,quantity:lot.quantity-1}]),
+      unit)
+    return {candidate:{...base,inventory:rows},item:{...unit,equippedQuantity:0}}
+  }
+  if (kind === 'Asignar' || (instance && kind === 'Liberar')) {
+    if (!isV2(base) || !instance) return fail('Se necesita una pieza individual.')
+    if (kind === 'Liberar' && (!old.equippedQuantity || move.amount !== 1)) return fail('La pieza no está equipada.')
+    if (kind === 'Asignar' && old.equippedQuantity) return fail('Libera la pieza antes de reasignarla.')
+    const assignments = base.equipment.assignments.filter(a => a.itemId !== id)
+    if (kind === 'Asignar') assignments.push({itemId:id,slots:[...move.slots]})
+    const candidate = {...base,equipment:{assignments}}
+    if (!consistent(candidate)) return fail('Posición incompatible u ocupada. Libera primero la posición.')
+    return {candidate,item:{...old,equippedQuantity:Number(kind === 'Asignar')}}
+  }
+  if (instance && (kind === 'Incrementar' || kind === 'Equipar' || ('quantity' in move && move.quantity !== 1)))
+    return fail('Una pieza individual mantiene una sola unidad.')
   const item: InventoryItem = old ? { ...old } : { id, name: '', category: '', quantity: 0, equippedQuantity: 0 }
   if ('quantity' in move) {
     if (!move.name.trim() || !move.category.trim()) return fail('Completa nombre y categoría.')
@@ -46,9 +82,23 @@ export function prepareInventory(base: Character, move: Movement, confirmed = fa
     if (kind !== 'Retirar' && kind !== 'Consumir' && kind !== 'Eliminar')
       return fail('Indica un total positivo. Para borrar usa Eliminar.')
     if (confirmed !== true) return { candidate: base, removal: true }
-    return { candidate: { ...base, inventory: inventory.filter(row => row !== old) }, removal: true }
+    return { candidate: { ...base, inventory: base.inventory.filter(row => row.id !== id) }, removal: true }
   }
-  if (old && item.name === old.name && item.category === old.category && item.tier === old.tier &&
+  const properties = 'properties' in move && move.properties ? move.properties : instance?.properties
+  const notes = 'notes' in move && move.notes !== undefined && (move.notes || instance?.notes !== undefined)
+    ? move.notes : instance?.notes
+  if (old && JSON.stringify(properties ?? []) === JSON.stringify(instance?.properties ?? []) &&
+    notes === instance?.notes && item.name === old.name && item.category === old.category && item.tier === old.tier &&
     item.quantity === old.quantity && item.equippedQuantity === old.equippedQuantity) return fail('Sin cambios.')
-  return { candidate: { ...base, inventory: old ? inventory.map(row => row === old ? item : row) : [...inventory, item] }, item }
+  const next = instance ? { ...instance, name:item.name, category:item.category } :
+    isV2(base) ? { ...item, kind:'lot' as const } : item
+  if (instance && 'origins' in next) {
+    if (properties?.length) next.properties = structuredClone(properties)
+    else delete next.properties
+    if (notes !== undefined) next.notes = notes
+    if (item.tier === undefined) delete next.tier
+    else next.tier = item.tier
+  }
+  const rows = old ? base.inventory.map(row => row.id === id ? next : row) : [...base.inventory,next]
+  return { candidate: { ...base, inventory: rows }, item }
 }

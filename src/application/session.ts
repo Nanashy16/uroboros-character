@@ -1,3 +1,5 @@
+import { convert, type Choice } from '../features/character/conversion.ts'
+import { deserialize, serialize } from './exchange/codec.ts'
 import { previewResource, type CommitResource } from '../features/character/resources.ts'
 import { calculateCharacterStats } from '../domain/uroboros/rules/character-stats.ts'
 import { selectionManager, type SelectionPort } from './recovery/selection.ts'
@@ -31,7 +33,7 @@ type Mode = 'verifyCandidate' | 'start' | 'accept' | 'resume' | 'reload'
 const same = (a?: Character, b?: Character) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 export function createSession(load: (accept: boolean) => Promise<CharacterRecord | null | 'new'>,
-  save: (character: Character, revision: number, base?: Character) => Promise<CharacterRecord>) {
+  save: (character: Character, revision: number, base?: Character, migrationBase?: CharacterRecord) => Promise<CharacterRecord>) {
   let state: State = { status: 'loading' }
   let confirmed: CharacterRecord | undefined
   let orphan: string | undefined
@@ -159,7 +161,13 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     sending = current
     publish('saving')
     try {
-      const result = await save(current, confirmed.revision, confirmed.character)
+      const migrating = confirmed.schemaVersion === 1 && 'assignments' in current.equipment
+      const result = await save(current, confirmed.revision, confirmed.character, migrating ? structuredClone(confirmed) : undefined)
+      if (migrating && operation === token) {
+        const check = await load(false)
+        if (!equivalent(check,result) || result.schemaVersion !== 2 || !equivalent(result.character,current))
+          throw {code:'REVISION_CONFLICT'}
+      }
       if (operation !== token) return
       operation = 0
       sending = undefined
@@ -184,6 +192,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
 
   function dispatch(action: CharacterAction) {
     if (locked || closing || closed || !state.character || blocked()) return
+    if (confirmed?.schemaVersion === 1 && 'assignments' in state.character.equipment) return
     const next = characterReducer(state.character, action)
     if (same(next, state.character)) return
     if (same(next, sending ?? confirmed?.character)) {
@@ -673,6 +682,33 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         if (result === undefined || result === base.resources[key].current) return false
         dispatch({ type: key === 'health' ? 'SET_HEALTH' : 'SET_MANA', value: result })
         return state.character !== base
+      }
+    },
+    conversionEditor() {
+      const record = confirmed
+      const base = state.character
+      const epoch = generation
+      if (!base || !record || record.schemaVersion !== 1 || state.status !== 'saved' ||
+        record.deletedAt !== null || !equivalent(record.character,base)) return
+      const snapshot = structuredClone(record)
+      const valid = () => !locked && !closed && !closing && !operation && state.status === 'saved' &&
+        epoch === generation && record === confirmed && base === state.character &&
+        equivalent(snapshot,record) && equivalent(snapshot.character,base)
+      return (bytes: Uint8Array) => {
+        const {document} = deserialize(bytes)
+        if (document.formatVersion !== 1 || document.kind !== 'character' ||
+          !equivalent(document.records[0],snapshot)) return
+        return (choices: Choice[]) => {
+          if (!valid()) return false
+          const candidate = convert(base, choices)
+          if (typeof candidate === 'string') return false
+          serialize({...document,formatVersion:2,records:[{...snapshot,deletedAt:null,schemaVersion:2,
+            character:candidate,revision:snapshot.revision+1,updatedAt:new Date().toISOString()}]})
+          if (!valid()) return false
+          publish('pending',candidate)
+          void flush()
+          return true
+        }
       }
     },
     inventoryEditor(): import('../features/character/inventory').InventoryCommit {

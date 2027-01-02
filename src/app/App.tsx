@@ -29,7 +29,7 @@ const errors = {
   DUPLICATE_ID: 'Ya existe ese identificador. No se creó la copia.',
   NOT_FOUND: 'No se encuentra el personaje seleccionado.',
   REVISION_CONFLICT: 'Otra sesión ha modificado la ficha.',
-  STORAGE_ERROR: 'No se pudo acceder al almacenamiento local.',
+  STORAGE_ERROR: 'No se pudo acceder al almacenamiento local. Si hay pestañas antiguas abiertas, ciérralas y reintenta.',
 }
 
 const labels = {
@@ -47,7 +47,7 @@ type AppPage =
 function App() {
   const [session] = useState(() => createSession(
     accept => loadSession(accept ? () => ({ ...structuredClone(wololo), id: crypto.randomUUID() }) : undefined),
-    (candidate, revision, base) => saveSession(candidate, revision, undefined, base),
+    (candidate, revision, base, record) => saveSession(candidate, revision, undefined, base, record),
   ))
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -369,7 +369,7 @@ function App() {
           )}
 
           {currentPage === 'equipment' && (
-            <EquipmentPage ready={status === 'saved'} editor={session.inventoryEditor}
+            <EquipmentPage conversion={session.conversionEditor} ready={status === 'saved'} editor={session.inventoryEditor}
               character={character}
               dispatch={dispatch}
             />

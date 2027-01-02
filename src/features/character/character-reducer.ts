@@ -62,6 +62,15 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
     }
 
     case 'CHANGE_ARMOR_DURABILITY': {
+      if ('assignments' in equipment) {
+        if (!Number.isFinite(action.amount) || !equipment.assignments.some(a => a.itemId === action.id)) return state
+        const row = state.inventory.find(i => i.id === action.id)
+        if (!row || !('defense' in row) || !row.defense) return state
+        const durability = Math.max(0, row.defense.durability + action.amount)
+        if (!Number.isFinite(durability) || durability === row.defense.durability) return state
+        const next = { ...row, defense: { ...row.defense, durability } }
+        return { ...state, inventory: state.inventory.map(i => i === row ? next : i) }
+      }
       const index = equipment.armor.findIndex(piece => piece.id === action.id)
       if (index < 0 || !Number.isFinite(action.amount)) return state
       const piece = equipment.armor[index]
