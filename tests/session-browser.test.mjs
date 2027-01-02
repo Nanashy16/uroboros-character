@@ -85,13 +85,20 @@ test('React StrictMode, dos pestañas, reinicio y transacciones reales', {timeou
     await nav(3)
     await nav(2)
     await act(`document.querySelector('.equipment-controls button:nth-child(3)').click()
-      const field=document.querySelector('input[type=text]')
+    `)
+    await b("until('Guardado')")
+    await act("document.querySelector('.add-item-button').click()")
+    await act(`const field=document.querySelector('dialog input[type=text]')
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'Prueba')
       field.dispatchEvent(new Event('input',{bubbles:true}))`)
-    await act("document.querySelector('.add-item-button').click()")
-    for(const action of ['Aumentar cantidad de','Equipar','Desequipar']){
-      await act(`document.querySelector('[aria-label="${action} Prueba"]').click()`)
+    const confirmItem=async()=>{
+      await act("document.querySelector('dialog button[type=submit]').click()")
       await b("until('Guardado')")
+    }
+    await confirmItem()
+    for(const action of ['Incrementar','Equipar','Liberar']){
+      await act(`document.querySelector('[aria-label^="${action} Prueba ·"]').click()`)
+      await confirmItem()
       const item=(await b(read))[1][0].character.inventory.find(x=>x.name==='Prueba')
       assert.equal(item.quantity,2)
       assert.equal(item.equippedQuantity,action==='Equipar'?1:0)

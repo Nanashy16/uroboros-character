@@ -369,7 +369,7 @@ function App() {
           )}
 
           {currentPage === 'equipment' && (
-            <EquipmentPage
+            <EquipmentPage ready={status === 'saved'} editor={session.inventoryEditor}
               character={character}
               dispatch={dispatch}
             />

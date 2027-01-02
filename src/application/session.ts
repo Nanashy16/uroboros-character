@@ -201,6 +201,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     if (retryMode === 'recover' || retryMode === 'discard') return recover(retryMode === 'discard')
     if (retryMode !== 'save') return read(retryMode)
     if (confirmed && (state.character?.progression !== confirmed.character.progression ||
+        state.character?.inventory !== confirmed.character.inventory ||
         state.character?.resources !== confirmed.character.resources)) return read('verifyCandidate')
     publish(changed() ? 'pending' : 'saved')
     return flush()
@@ -619,7 +620,7 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
     const current = generation
     const record = confirmed
     const base = state.character
-    return (action: Extract<CharacterAction, { type: 'BUY_POINT' | 'GRANT_XP' | 'EDIT_EXPERIENCE' | 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
+    return (action: Extract<CharacterAction, { type: 'INVENTORY' | 'BUY_POINT' | 'GRANT_XP' | 'EDIT_EXPERIENCE' | 'EDIT_ATTRIBUTES' | 'EDIT_IDENTITY' }>) => {
       if (!base || base !== state.character || current !== generation ||
           record !== confirmed || state.status !== 'saved') return false
       dispatch(action)
@@ -673,6 +674,15 @@ export function createSession(load: (accept: boolean) => Promise<CharacterRecord
         dispatch({ type: key === 'health' ? 'SET_HEALTH' : 'SET_MANA', value: result })
         return state.character !== base
       }
+    },
+    inventoryEditor(): import('../features/character/inventory').InventoryCommit {
+      const apply = sheetEditor()
+      const base = state.character
+      const snapshot = JSON.stringify(base)
+      const revision = confirmed?.revision
+      return (move, accepted) =>
+        !!base && revision === confirmed?.revision && snapshot === JSON.stringify(base) &&
+        apply({ type: 'INVENTORY', base, move, confirmed: accepted })
     },
     purchaseEditor() {
       const apply = sheetEditor()
