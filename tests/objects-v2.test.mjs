@@ -157,3 +157,121 @@ test('Conversión · A-B-A invalida la revisión',async()=>{
   await s.select(c.id,async()=>legacy)
   assert.equal(apply([]),false)
 })
+
+const createWeapon=(id,damage)=>({kind:'Crear arma',id,data:{name:'Espada',damage,tier:2,impact:-2},
+  category:'Armas',notes:'Original '+id,properties:[{id:'p',name:'Grabado',value:id}]})
+const hold=(id,...slots)=>({kind:'Empuñar',id,slots})
+const main='mainHand', secondary='secondaryHand'
+const both=hold('C',main,secondary)
+const swap={kind:'Intercambiar',id:'A',slots:[]}
+const arsenal=['A','B','C'].reduce((base,id)=>move(base,createWeapon(id,' Daño '+id+' ')),convert(c,[]))
+const armed=move(move(arsenal,hold('A',main)),hold('B',secondary))
+const hands=base=>[equipmentView(base).mainHand?.id,equipmentView(base).secondaryHand?.id]
+
+test('CA05-008 · identidad, edición, cambio, intercambio, sustitución y cancelación',()=>{
+  assert.equal(move(c,createWeapon('X','a')),c)
+  assert.equal(move(armed,createWeapon('A','b')),armed)
+  assert.deepEqual(hands(armed),['A','B'])
+  const swapped=move(armed,swap)
+  assert.deepEqual(hands(swapped),['B','A'])
+  assert.deepEqual(deserialize(serialize({...file,formatVersion:2,records:[record(swapped)]})).document.records[0].character,swapped)
+  const replace=hold('C',main)
+  assert.equal(characterReducer(armed,{type:'INVENTORY',base:armed,move:replace,confirmed:false}),armed)
+  const replaced=move(armed,replace)
+  assert.deepEqual(hands(replaced),['C','B'])
+  assert.equal(replaced.inventory,armed.inventory)
+  assert.deepEqual(hands(move(replaced,hold('C',secondary))),[undefined,'C'])
+  const edit={...createWeapon('A','  libre\n+? '),kind:'Editar arma'}
+  const edited=move(swapped,edit)
+  assert.equal(move(edited,edit),edited)
+  assert.equal(equipmentView(edited).secondaryHand.damage,edit.data.damage)
+  assert.equal(equipmentView(edited).mainHand.damage,' Daño B ')
+  assert.deepEqual(edited.inventory[1],{...armed.inventory[1],weapon:{...edit.data,id:'A'}})
+})
+
+test('CA05-008 · lote, última pieza, especialización e historia divergente',()=>{
+  const free=move(convert(c,[]),{kind:'Liberar',id:'i1',amount:1})
+  const piece=move(free,split)
+  const specialize={...createWeapon('unit','texto'),kind:'Especializar'}
+  assert.equal(move(move(piece,{kind:'Asignar',id:'unit',slots:['container:0']}),specialize).inventory[1].weapon,undefined)
+  const specialized=move(piece,specialize)
+  assert.equal(specialized.inventory[0].quantity,2)
+  assert.equal(specialized.inventory[1].sourceLot,'i1')
+  assert.equal(specialized.inventory[1].weapon.damage,'texto')
+  const last=move(move(specialized,{...split,newId:'second'}),split)
+  assert.equal(move(last,{...specialize,id:'i1'}).inventory[0].weapon.id,'i1')
+  const history=structuredClone(converted)
+  const row=history.inventory[1]
+  Object.assign(row,{tier:7,name:'Alias'})
+  row.weapon.id='antiguo'
+  const updated=move(history,{...createWeapon('s','manual'),kind:'Editar arma'})
+  assert.deepEqual(updated.inventory[1],{...row,category:'Armas',weapon:{...createWeapon('s','manual').data,id:'antiguo'},
+    notes:'Original s',properties:createWeapon('s','manual').properties})
+  assert.equal(equipmentView(updated).mainHand.id,'s')
+  assert.equal(move(history,{...specialize,id:'a'}),history)
+})
+
+test('CA05-009 · ocupación única, rechazo, liberación y copia mixta',async()=>{
+  for(const action of [hold('i1',main),hold('missing',main),hold('A',secondary,secondary),hold('A','armor:0'),hold('B',secondary)])
+    assert.equal(move(armed,action),armed)
+  assert.equal(characterReducer(armed,{type:'INVENTORY',base:armed,move:both,confirmed:false}),armed)
+  const equipped=move(armed,both)
+  assert.deepEqual(equipped,{...armed,equipment:{assignments:[{itemId:'C',slots:[main,secondary]}]}})
+  assert.equal(visibleRows(equipped).filter(i=>i.kind==='instance').reduce((n,i)=>n+i.equippedQuantity,0),1)
+  assert.deepEqual(hands(equipped),['C',undefined])
+  assert.equal(move(equipped,hold('C',secondary,main)),equipped)
+  assert.deepEqual(move(equipped,{kind:'Liberar',id:'C',amount:1}),arsenal)
+  assert.deepEqual(hands(move(equipped,hold('A',secondary))),[undefined,'A'])
+  const mixed=verifySnapshot('collection',[legacy,record({...equipped,id:'second'})],()=>new Date(),new AbortController().signal)
+  const session=createSession(async()=>null,assert.fail)
+  await session.start()
+  let copy
+  const importer=session.importer({inspect:async()=>({active:null,matches:[],original:'missing'}),insert:async(_,__,r)=>{copy=r}},()=> 'idle',()=> 'copy')
+  await importer.open(mixed.bytes())
+  const {token}=await importer.preview(1)
+  assert.equal((await importer.confirm(token)).status,'confirmed')
+  assert.deepEqual(copy.character,{...equipped,id:'copy'})
+})
+
+for(const failure of ['cuota','perdida','conflicto','baja','normal']){
+  test('CA05-009 · sustitución y recarga · '+failure,async()=>{
+    let stored=record(armed),writes=0
+    const read=async()=>structuredClone(stored)
+    const s=createSession(read,async(character,revision,base)=>{
+      assert.deepEqual(base,armed)
+      assert.deepEqual(character,move(armed,both))
+      if(++writes===1){
+        if(failure==='conflicto')stored.revision++
+        if(failure==='baja')stored.deletedAt=stored.updatedAt
+        if(['cuota','conflicto','baja'].includes(failure))throw {code:'STORAGE_ERROR'}
+      }
+      stored={...stored,character,revision:revision+1}
+      if(failure==='perdida')throw {code:'STORAGE_ERROR'}
+      return read()
+    })
+    await s.start()
+    const apply=s.inventoryEditor()
+    assert.equal(apply(both,true),true)
+    assert.equal(apply(both,true),false)
+    await s.flush()
+    if(failure!=='normal')await s.retry()
+    assert.equal(writes,failure==='cuota'?2:1)
+    if(['conflicto','baja'].includes(failure)){
+      assert.equal(s.snapshot().status,'conflict')
+      assert.deepEqual(stored.character,armed)
+    }else{
+      const reopened=createSession(read,assert.fail)
+      await reopened.start()
+      assert.deepEqual(reopened.snapshot().character,move(armed,both))
+      assert.equal(stored.revision,legacy.revision+1)
+    }
+  })
+}
+test('CA05-008 · cambio de personaje A-B-A',async()=>{
+  const s=createSession(async()=>record(armed),assert.fail)
+  await s.start()
+  const apply=s.inventoryEditor()
+  await s.select('B',async()=>({...legacy,character:{...c,id:'B'}}))
+  await s.select(c.id,async()=>record(armed))
+  assert.equal(apply(swap,true),false)
+})

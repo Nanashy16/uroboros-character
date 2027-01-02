@@ -1,3 +1,4 @@
+import { WeaponDetails } from '../components/WeaponCard'
 import Conversion, { type BeginConversion } from './Conversion'
 import { equipmentView, twoHands } from '../domain/uroboros/objects'
 import type { Dispatch } from 'react'
@@ -46,9 +47,10 @@ function EquipmentPage({
           <h2>Armas registradas</h2>
         </div>
 
+        {!('assignments' in character.equipment) && <p>Para crear, editar o mover armas individuales utiliza la conversión voluntaria a V2 al final de Equipo. Puedes seguir usando V1.</p>}
         <div className="equipment-grid">
           <article className="equipment-card">
-            <h3>Arma principal</h3>
+            <h3>{twoHands(character) ? 'Ambas manos' : 'Mano principal'}</h3>
 
             {equipment.mainHand ? (
               <>
@@ -64,14 +66,15 @@ function EquipmentPage({
                 <p>
                   Daño: {equipment.mainHand.damage}
                 </p>
+                <WeaponDetails character={character} id={equipment.mainHand.id}/>
               </>
             ) : (
-              <p>Sin arma asignada</p>
+              <p>Libre · Sin arma asignada</p>
             )}
           </article>
 
           <article className="equipment-card">
-            <h3>Arma secundaria</h3>
+            <h3>Mano secundaria</h3>
 
             {twoHands(character) ? <p>Ocupada por el arma principal a dos manos.</p> : equipment.secondaryHand ? (
               <>
@@ -87,9 +90,10 @@ function EquipmentPage({
                 <p>
                   Daño: {equipment.secondaryHand.damage}
                 </p>
+                <WeaponDetails character={character} id={equipment.secondaryHand.id}/>
               </>
             ) : (
-              <p>Sin arma asignada</p>
+              <p>Libre · Sin arma asignada</p>
             )}
           </article>
         </div>

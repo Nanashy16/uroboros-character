@@ -1748,3 +1748,10 @@
 }
 .stock input[type=checkbox] { width: 44px; }
 .stock dialog ul { padding-inline-start: 1em; }
+.equipment-card, .weapon-card, .stock textarea {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.stock summary { padding-block: 12px; cursor: pointer; color: #ffdc84; }
+.stock dialog [role=alert] { padding: 12px; border-left: 3px solid #ffdc84; background: #30291e; }

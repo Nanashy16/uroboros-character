@@ -123,14 +123,14 @@ function PlayPage({
 
         <div className="weapons-grid">
           {equipment.mainHand && (
-            <WeaponCard
+            <WeaponCard character={character}
               weapon={equipment.mainHand}
               slot={twoHands(character) ? "Ambas manos" : "Principal"}
             />
           )}
 
           {equipment.secondaryHand && (
-            <WeaponCard
+            <WeaponCard character={character}
               weapon={equipment.secondaryHand}
               slot="Secundaria"
             />

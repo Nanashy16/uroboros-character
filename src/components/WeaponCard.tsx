@@ -1,12 +1,26 @@
+import { isV2, type Character } from '../domain/uroboros/character'
+
+export function WeaponDetails({character,id}: {character: Character, id: string}) {
+  if (!isV2(character)) return null
+  const item=character.inventory.find(row=>row.id===id)
+  if (item?.kind!=='instance') return null
+  return <>
+    <small>ID {id}</small>
+    {item.notes && <p>{item.notes}</p>}
+    {item.properties?.map(p=><p key={p.id}>{p.name} · {String(p.value)}</p>)}
+  </>
+}
+
 import type { Weapon } from '../domain/uroboros/equipment'
 
 interface WeaponCardProps {
+  character: Character
   weapon: Weapon
   slot: string
 }
 
 function WeaponCard({
-  weapon,
+  character, weapon,
   slot,
 }: WeaponCardProps) {
   const impact =
@@ -37,6 +51,7 @@ function WeaponCard({
 
         <strong>{weapon.damage}</strong>
       </div>
+      <WeaponDetails character={character} id={weapon.id}/>
     </article>
   )
 }

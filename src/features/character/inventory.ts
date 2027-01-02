@@ -1,10 +1,11 @@
+import { prepareWeapon, type WeaponMove } from './weapons.ts'
 import { consistent, validProperties } from '../../application/persistence/validation/objects.ts'
 import { visibleRows } from '../../domain/uroboros/objects.ts'
 import { isV2 } from '../../domain/uroboros/character.ts'
 import type { Character } from '../../domain/uroboros/character'
 import type { InventoryItem, Instance, Property } from '../../domain/uroboros/equipment'
 
-export type Movement =
+export type Movement = WeaponMove
   | { kind: 'Individualizar', id: string, newId: string, notes: string, properties?: Property[] }
   | { kind: 'Asignar', id: string, slots: string[] }
   | { kind: 'Añadir' | 'Editar', id: string, name: string, category: string, tier?: number, quantity: number, notes?: string, properties?: Property[] }
@@ -19,10 +20,12 @@ export function validCounts({ quantity, equippedQuantity }: InventoryItem) {
 }
 
 export function prepareInventory(base: Character, move: Movement, confirmed = false):
-  { candidate: Character, error?: string, removal?: boolean, item?: InventoryItem } {
+  { candidate: Character, error?: string, displaced?: string[], removal?: boolean, item?: InventoryItem } {
   const fail = (error: string) => ({ candidate: base, error })
   if ('properties' in move && move.properties && !validProperties(move.properties))
     return fail('Revisa los nombres y valores de las propiedades.')
+  if ('data' in move || move.kind === 'Empuñar' || move.kind === 'Intercambiar')
+    return prepareWeapon(base,move,confirmed)
   const inventory = visibleRows(base)
   const { kind, id } = move
   if (!id.trim()) return fail('Falta el identificador.')
