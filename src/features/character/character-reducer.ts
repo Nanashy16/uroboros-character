@@ -1,3 +1,4 @@
+import { values } from './defenses.ts'
 import { prepareInventory } from './inventory.ts'
 import { preparePurchase } from './purchase.ts'
 import { prepareExperience, prepareGrant } from './experience.ts'
@@ -68,6 +69,8 @@ export function characterReducer(state: Character, action: CharacterAction): Cha
         if (!row || !('defense' in row) || !row.defense) return state
         const durability = Math.max(0, row.defense.durability + action.amount)
         if (!Number.isFinite(durability) || durability === row.defense.durability) return state
+        const max = values(row)[1]
+        if (max!=='' && durability>Number(max)) return state
         const next = { ...row, defense: { ...row.defense, durability } }
         return { ...state, inventory: state.inventory.map(i => i === row ? next : i) }
       }

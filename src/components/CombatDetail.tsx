@@ -1,20 +1,18 @@
 import type { Character } from '../domain/uroboros/character'
 import type { CalculatedCharacterStats } from '../domain/uroboros/rules/character-stats'
 
-const elements = {
-  fire: 'Fuego', water: 'Agua', light: 'Luz', arcane: 'Arcano',
-  earth: 'Tierra', wind: 'Viento', darkness: 'Oscuridad',
-}
+import ProtectionSummary from './ProtectionSummary'
 
 export default function CombatDetail({ character, stats: s }: {
   character: Character
   stats: CalculatedCharacterStats
 }) {
   const m = character.ruleModifiers ?? {}
-  const { resources, combat } = character
+  const { resources } = character
   return <details className="combat-detail">
     <summary>Cómo se calculan los valores de combate</summary>
     <p>Penalización aplicada a iniciativa y esquiva: {s.penalty}</p>
+    {s.penalty<0 && <p>Penalización histórica inferior al mínimo 0. Se conserva sin corregir.</p>}
     <div className="resource-grid">
       <p><strong>Vida · {resources.health.current} / {s.maxHealth}</strong><br />
         Base {s.baseMaxHealth} · Bono {m.maxHealthBonus ?? 0} · Reducción {m.maxHealthReduction ?? 0} ·
@@ -28,8 +26,6 @@ export default function CombatDetail({ character, stats: s }: {
         Base redondeada hacia abajo {s.baseDodge} · Bono de equipo {m.dodgeEquipmentBonus ?? 0} ·
         Bono temporal {m.dodgeTemporaryBonus ?? 0} · Reducción {m.dodgeReduction ?? 0}</p>
     </div>
-    <p><strong>Protecciones manuales</strong> · Física {combat.physicalProtection}</p>
-    <p>Mágicas · {(Object.keys(elements) as (keyof typeof elements)[]).map(key =>
-      elements[key] + ' ' + combat.magicalProtection[key]).join(' · ')}</p>
+    <ProtectionSummary character={character}/>
   </details>
 }

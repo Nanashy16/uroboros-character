@@ -1,3 +1,4 @@
+import { managed, type DefenseMove } from '../features/character/defenses'
 import WeaponReference from './WeaponReference'
 import { visibleRows, position } from '../domain/uroboros/objects'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -12,7 +13,7 @@ type Draft = {
   impact: string, damage: string
   properties: Property[], initialProperties: Property[]
   notes: string, initialNotes: string, slot: string, newId: string
-  kind: Movement['kind'], id: string, name: string, category: string, tier: string, units: string
+  kind: Exclude<Movement,DefenseMove>['kind'], id: string, name: string, category: string, tier: string, units: string
 }
 
 function movement(d: Draft): Movement {
@@ -91,7 +92,7 @@ export default function Inventory({ character, ready, editor }: {
     }
   }, [draft])
 
-  function open(origin: HTMLButtonElement, kind: Movement['kind'], old?: InventoryItem) {
+  function open(origin: HTMLButtonElement, kind: Exclude<Movement,DefenseMove>['kind'], old?: InventoryItem) {
     if (!ready) return announce('Espera a que el personaje esté guardado.')
     announce('')
     const detail = old && details.get(old.id)
@@ -164,7 +165,7 @@ export default function Inventory({ character, ready, editor }: {
      {rows.map(({row,key},index) => {
       const detail = details.get(row.id)
       const unit = detail && 'kind' in detail && detail.kind === 'instance' ? detail : undefined
-      const available: Movement['kind'][] = unit?.weapon ?
+      const available: Exclude<Movement,DefenseMove>['kind'][] = unit?.weapon ?
         ['Editar arma','Empuñar',...(row.equippedQuantity ? ['Liberar' as const] : []),
           ...(row.equippedQuantity && hands.length===2 ? ['Intercambiar' as const] : []),'Consumir','Eliminar'] :
         unit ? [...(!unit.defense && !row.equippedQuantity ? ['Especializar' as const] : []),'Editar',row.equippedQuantity?'Liberar':'Asignar','Consumir','Eliminar'] :
@@ -210,6 +211,7 @@ export default function Inventory({ character, ready, editor }: {
           <>
             <label>Notas individuales<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})}/></label>
             {draft.properties.map((p,i)=>{
+              if (instance?.defense && managed(p)) return <p key={p.id}>{p.name} · {p.value} (editar en Protecciones)</p>
               const update = (patch: Partial<Property>) => setDraft({...draft,
                 properties:draft.properties.map(row=>row===p ? {...p,...patch} : row)})
               return <div key={p.id} className="inventory-form">
